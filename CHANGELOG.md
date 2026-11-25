@@ -21,6 +21,7 @@
 - **오픈소스 저장소 문서**: LICENSE(MIT), CONTRIBUTING, SECURITY, CHANGELOG, 문서 색인, 이슈·PR 템플릿.
 - **임계값 추천** (2026-11-25): `python -m evals.run recommend`. 목표 정확도를 주면 정확도의 단측 95% Wilson 하한이 목표 이상인 가장 싼 임계값을 고르고, 보장할 수 없으면 필요한 항목 수를 알려 준다. 고르는 데 쓰지 않은 캐시에서 다시 재서 검증한다. 결과는 [docs/evals/2026-11-25_threshold-recommendation.md](docs/evals/2026-11-25_threshold-recommendation.md).
 - **평가 데이터셋 v2** (2026-11-25): 개발용 600문항 + 동결한 보류 400문항(영어·한국어, 5개 범주). 절반은 직접 작성, 절반은 정답을 코드가 계산하는 생성기(`python -m scripts.routing_v2.build`)이고, 생성 문항은 테스트에서 다른 코드로 다시 풀어 확인한다. 수집 전에 판정 규칙을 고정했다([docs/evals/2026-11-25_dataset-v2.md](docs/evals/2026-11-25_dataset-v2.md)).
+- **v2 실측과 보류 검증** (2026-11-25): 개발용 600문항에서 상용 단독 99.0%, 소형 단독 90.7%. `recommend`가 95% 목표에 `hybrid@0.77`, 92·90% 목표에 `hybrid@0.51`을 골랐고 보류 400문항에서 한 번씩 검증했다. 95% 후보는 **불합격**(96.0%, 하한 94.1%), 92·90% 후보는 통과(95.5%, 하한 93.5%, 상용 단독 대비 약 52% 절감). 보류는 소진(`consumed`)이고 `build --check`는 이 표시를 차이로 보지 않는다. [개발용 결과](docs/evals/2026-11-25_dataset-v2-dev-results.md), [보류 검증 결과](docs/evals/2026-11-25_dataset-v2-holdout-results.md).
 
 ### 변경
 

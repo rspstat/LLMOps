@@ -2,7 +2,7 @@
 
 [사전 등록](2026-11-25_dataset-v2.md)의 1~2단계(개발용 수집, `recommend`)와 참조 감사를 실행한 기록이다. 조건은 사전 등록 그대로(정책 `v2a`, 소형 `qwen3.7-flash`, 상용 `qwen3.8-max`, 판정 `jev-latest`, `max_tokens=64`)이고 바꾼 것이 없다.
 
-**보류 400문항은 아직 한 번도 호출하지 않았다.** 아래 선택은 검증 전이므로 보장이 아니라 **후보**이다. 검증 결과는 이 문서가 아니라 보류 측정 후 별도로 덧붙인다.
+**이 문서를 쓸 때 보류 400문항은 아직 한 번도 호출하지 않았다.** 아래 선택은 검증 전이므로 보장이 아니라 **후보**였다. 이후 보류 검증 결과: 95% 후보 `hybrid@0.77`은 **불합격**, 92%·90% 후보 `hybrid@0.51`은 통과했다([보류 검증 결과](2026-11-25_dataset-v2-holdout-results.md)). 아래 본문은 검증 전에 쓴 그대로 둔다.
 
 - 실호출: 600문항 × 3회 = 1,800회, 실제 지출 **$0.0658**(사전 추정 상한 $0.2595). 호출 실패·빈 응답·`max_tokens` 절단은 0건이었다.
 - 재현: `uv run python -m evals.run collect --dataset evals/datasets/routing_v2_dev.jsonl --name dev-v2-v2a --policy v2a --budget-usd 0.30` 후 `recommend --dataset ... --name dev-v2-v2a --min-accuracy 0.95`. 캐시와 리포트는 `.gitignore` 대상이라 레포에 없다.
