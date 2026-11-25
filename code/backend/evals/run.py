@@ -28,6 +28,7 @@ from pydantic_settings.exceptions import SettingsError
 from evals.cache import CacheMeta, EvalCache
 from evals.check import describe_load_errors, describe_raw_values, diagnose
 from evals.collect import JudgeTarget, ModelTarget, collect, estimate, pending_items
+from evals.recommend import MockCacheError, recommend, render_text, to_dict, verify
 from evals.report import build_report_data, write_report
 from evals.schema import EvalItem, file_hash, load_items
 from evals.scorers import RuleScorer
@@ -46,6 +47,9 @@ DEFAULT_MAX_TOKENS = 64
 MAX_TOKENS_CAP = 256
 
 EXIT_OK, EXIT_ERROR, EXIT_REFUSED = 0, 1, 2
+EXIT_NO_CHOICE = (
+    3  # `recommend`: no threshold can be vouched for (or the check on fresh data failed)
+)
 
 
 def is_live(settings: Settings) -> bool:
@@ -336,6 +340,80 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _dataset_notes(dataset: str) -> list[str]:
+    """Warnings from a dataset's own metadata: a frozen hold-out that has already been used."""
+    meta_file = Path(dataset).with_suffix(".meta.json")
+    if not meta_file.exists():
+        return []
+    try:
+        consumed = json.loads(meta_file.read_text(encoding="utf-8")).get("consumed")
+    except ValueError:
+        return []
+    if not consumed:
+        return []
+    return [
+        f"이 보류 데이터는 이미 한 번 쓴 것으로 표시돼 있다({str(consumed)[:110]}). 서로 다른 "
+        "목표값으로 반복해서 확인하면 보류 데이터의 의미가 사라지므로 새 보류 데이터가 필요하다."
+    ]
+
+
+def _cmd_recommend(args: argparse.Namespace) -> int:
+    if args.verify_name and not args.verify_dataset:
+        print("error: --verify-name needs --verify-dataset", file=sys.stderr)
+        return EXIT_ERROR
+    cache = EvalCache(args.cache_dir, args.name)
+    items, cached = load_items(args.dataset), cache.load()
+    if not cached:
+        print(
+            f"No collected data for '{args.name}' in {args.cache_dir}. Run `collect` first.",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    meta = cache.read_meta()
+    scorer = RuleScorer()
+    try:
+        rec = asyncio.run(
+            recommend(
+                items,
+                cached,
+                scorer,
+                floor=args.min_accuracy,
+                confidence=args.confidence,
+                meta=meta,
+            )
+        )
+        if rec.chosen is not None and args.verify_name:
+            check = EvalCache(args.cache_dir, args.verify_name)
+            check_cached = check.load()
+            if not check_cached:
+                print(
+                    f"No collected data for '{args.verify_name}' in {args.cache_dir}.",
+                    file=sys.stderr,
+                )
+                return EXIT_ERROR
+            rec.verification = asyncio.run(
+                verify(
+                    rec,
+                    load_items(args.verify_dataset),
+                    check_cached,
+                    scorer,
+                    cache_name=args.verify_name,
+                    meta=check.read_meta(),
+                    selection_meta=meta,
+                    notes=_dataset_notes(args.verify_dataset),
+                )
+            )
+    except MockCacheError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    print(
+        json.dumps(to_dict(rec), ensure_ascii=False, indent=2) if args.json else render_text(rec),
+        end="\n" if args.json else "",
+    )
+    vouched = rec.chosen is not None and (rec.verification is None or rec.verification.passed)
+    return EXIT_OK if vouched else EXIT_NO_CHOICE
+
+
 def main(
     argv: Sequence[str] | None = None,
     environ: Mapping[str, str] | None = None,
@@ -380,6 +458,22 @@ def main(
     report_p.add_argument("--taus", default=DEFAULT_TAUS, help="comma-separated promote thresholds")
     report_p.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
 
+    recommend_p = sub.add_parser(
+        "recommend", help="pick the cheapest threshold whose accuracy can be vouched for"
+    )
+    named(recommend_p)
+    recommend_p.add_argument(
+        "--min-accuracy", type=float, required=True, help="accuracy target as a fraction, e.g. 0.95"
+    )
+    recommend_p.add_argument(
+        "--confidence", type=float, default=0.95, help="one-sided confidence of the lower bound"
+    )
+    recommend_p.add_argument(
+        "--verify-name", help="cache to measure the chosen threshold on, apart from the choice"
+    )
+    recommend_p.add_argument("--verify-dataset", help="dataset file belonging to --verify-name")
+    recommend_p.add_argument("--json", action="store_true", help="machine-readable output")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -388,6 +482,8 @@ def main(
             return _cmd_check(args, settings)
         if args.command == "collect":
             return _cmd_collect(args, environ, settings or Settings(), print)
+        if args.command == "recommend":
+            return _cmd_recommend(args)
         return _cmd_report(args)
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -41,14 +41,7 @@ class ReportData:
     @property
     def mock_parts(self) -> list[str]:
         """Which components were offline mocks when this cache was collected."""
-        if self.meta is None:
-            return []
-        parts = {
-            "소형 모델": self.meta.small,
-            "상용 모델": self.meta.frontier,
-            "판정기": self.meta.judge,
-        }
-        return [name for name, identity in parts.items() if identity.startswith("mock")]
+        return [] if self.meta is None else self.meta.mock_parts()
 
     @property
     def uses_mock(self) -> bool:

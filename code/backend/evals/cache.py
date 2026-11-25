@@ -61,6 +61,11 @@ class CacheMeta(BaseModel):
     # Prices in effect when collected, USD per 1M tokens: {"small": {"input": ..., "output": ...}}
     prices: dict[str, dict[str, float]] = Field(default_factory=dict)
 
+    def mock_parts(self) -> list[str]:
+        """Which components were offline mocks when this cache was collected."""
+        parts = {"소형 모델": self.small, "상용 모델": self.frontier, "판정기": self.judge}
+        return [name for name, identity in parts.items() if identity.startswith("mock")]
+
 
 class EvalCache:
     """Append-only JSONL of collected items; the last record for an item wins.
