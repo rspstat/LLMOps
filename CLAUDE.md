@@ -46,7 +46,8 @@ ALLOW_LIVE_CALLS=1 uv run python -m scripts.smoke_live --target slm   # 또는 f
 
 ```bash
 # 라우팅 평가 (code/backend/evals/README.md)
-uv run python -m evals.run validate                         # 데이터셋 검사
+uv run python -m evals.run validate                         # 데이터셋 검사 (--dataset 로 v2 파일 지정 가능)
+uv run python -m scripts.routing_v2.build [--check]         # 평가 데이터셋 v2(개발 600 + 보류 400) 재생성 / 일치 확인
 uv run python -m evals.run collect --name sample --limit 20   # 기본 mock, 호출 없음
 uv run python -m evals.run report  --name sample            # code/backend/evals/reports/sample/report.md
 uv run python -m evals.run collect --name real --dry-run    # 실제 provider: 예상 호출 수·비용 상한만 출력

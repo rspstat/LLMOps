@@ -20,6 +20,7 @@
 - **Docker 실행 파일** (2026-11-03): `Dockerfile`, `compose.yaml`, `.dockerignore`. 작성 환경에 Docker가 없어 이미지 빌드는 직접 실행해 보지 못했다.
 - **오픈소스 저장소 문서**: LICENSE(MIT), CONTRIBUTING, SECURITY, CHANGELOG, 문서 색인, 이슈·PR 템플릿.
 - **임계값 추천** (2026-11-25): `python -m evals.run recommend`. 목표 정확도를 주면 정확도의 단측 95% Wilson 하한이 목표 이상인 가장 싼 임계값을 고르고, 보장할 수 없으면 필요한 항목 수를 알려 준다. 고르는 데 쓰지 않은 캐시에서 다시 재서 검증한다. 결과는 [docs/evals/2026-11-25_threshold-recommendation.md](docs/evals/2026-11-25_threshold-recommendation.md).
+- **평가 데이터셋 v2** (2026-11-25): 개발용 600문항 + 동결한 보류 400문항(영어·한국어, 5개 범주). 절반은 직접 작성, 절반은 정답을 코드가 계산하는 생성기(`python -m scripts.routing_v2.build`)이고, 생성 문항은 테스트에서 다른 코드로 다시 풀어 확인한다. 수집 전에 판정 규칙을 고정했다([docs/evals/2026-11-25_dataset-v2.md](docs/evals/2026-11-25_dataset-v2.md)).
 
 ### 변경
 

@@ -17,7 +17,8 @@ routing_v1.jsonl ──collect──▶ cache/<이름>.jsonl ──report──�
 ## 사용법
 
 ```bash
-uv run python -m evals.run validate                          # 데이터셋 검사
+uv run python -m evals.run validate                          # 데이터셋 검사 (--dataset evals/datasets/routing_v2_dev.jsonl)
+uv run python -m scripts.routing_v2.build --check            # v2 데이터셋이 생성기·직접 작성 목록과 일치하는지
 uv run python -m evals.run collect --name sample --limit 20    # 기본 mock: 키 없이 전체 흐름 확인
 uv run python -m evals.run report  --name sample             # 리포트 생성
 uv run python -m evals.run recommend --name dev-v2a --min-accuracy 0.90 \

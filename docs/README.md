@@ -15,6 +15,7 @@
 | [2026-10-13_gateway-live-run.md](evals/2026-10-13_gateway-live-run.md) | 게이트웨이 서버를 실제 모델로 켜서 확인, 발견한 문제와 수정, 웹 화면과 장애 대체 재확인 |
 | [2026-10-19_policy-v2.md](evals/2026-10-19_policy-v2.md) | 판정 정책 v2 검증: 개발용 80문항 + 동결한 보류 60문항, 사전 등록한 규칙과 그 허점 |
 | [2026-11-25_threshold-recommendation.md](evals/2026-11-25_threshold-recommendation.md) | 목표 정확도에서 임계값 고르기(`recommend`): 선정 규칙, v2a·v1 결과, 80문항으로는 95%를 보장할 수 없다는 계산 |
+| [2026-11-25_dataset-v2.md](evals/2026-11-25_dataset-v2.md) | 평가 데이터셋 v2(개발용 600 + 보류 400): 구성, 생성 문항 검증, 한계, **수집 전에 고정한 사전 등록** |
 
 ## 트러블슈팅 기록 (`troubleshooting/`)
 
