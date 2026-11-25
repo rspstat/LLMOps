@@ -8,6 +8,7 @@
   "hand_written": 200,
   "generated": 200,
   "frozen": true,
+  "consumed": "2026-11-25: policy v2a measured once (hybrid@0.77 and hybrid@0.51). A new policy or threshold needs a new holdout set.",
   "purpose": "verification set for the choice made on routing_v2_dev. Measure each configuration once. Do not tune policy wording or thresholds on this file.",
   "note": "difficulty labels are an unreviewed AI draft. References of generated items and of hand-written items built with `calc` or a Python snippet are computed by script; the other hand-written references (facts, translations, classifications) were typed and need a human check. Rebuild with `python -m scripts.routing_v2.build`."
 }

@@ -8,6 +8,7 @@ of the prompt alone and by different code (a table-driven roman-numeral writer, 
 import calendar
 import json
 import re
+import shutil
 from collections import Counter
 from datetime import date
 from pathlib import Path
@@ -162,6 +163,31 @@ def test_meta_files_describe_the_sets_honestly():
     holdout = json.loads((DATASETS / "routing_v2_holdout.meta.json").read_text(encoding="utf-8"))
     dev = json.loads((DATASETS / "routing_v2_dev.meta.json").read_text(encoding="utf-8"))
     assert holdout["frozen"] is True and dev["frozen"] is False
+    # The holdout was measured once (docs/evals/2026-11-25_dataset-v2-holdout-results.md), so
+    # `recommend --verify-*` must warn when someone points at it again.
+    assert holdout.get("consumed") and "consumed" not in dev
+
+
+def test_builder_check_ignores_the_consumed_mark_and_rebuild_keeps_it(tmp_path, monkeypatch):
+    for source in DATASETS.iterdir():
+        if source.is_file():
+            shutil.copy(source, tmp_path / source.name)
+    meta_path = tmp_path / "routing_v2_holdout.meta.json"
+    mark = "2026-11-25: measured once"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["consumed"] = mark
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    monkeypatch.setattr(build, "DATASETS", tmp_path)
+
+    assert build.main(["--check"]) == 0  # the mark is not a difference
+    assert build.main([]) == 0  # a rebuild writes the files again...
+    assert json.loads(meta_path.read_text(encoding="utf-8"))["consumed"] == mark  # ...and keeps it
+    assert build.main(["--check"]) == 0
+
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["items"] += 1  # any other drift is still caught
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    assert build.main(["--check"]) == 1
 
 
 def test_files_are_exactly_what_the_builder_produces():

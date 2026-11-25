@@ -220,11 +220,15 @@ def main(argv: list[str] | None = None) -> int:
         meta_path = DATASETS / f"{spec.name}.meta.json"
         meta_text = json.dumps(meta_for(spec, items), ensure_ascii=False, indent=2) + "\n"
         if args.check:
+            on_disk = (
+                json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+            )
+            if spec.frozen:
+                on_disk.pop("consumed", None)  # written by hand once the holdout has been measured
             same = (
                 path.exists()
                 and path.read_text(encoding="utf-8") == text
-                and meta_path.exists()
-                and json.loads(meta_path.read_text(encoding="utf-8")) == json.loads(meta_text)
+                and on_disk == json.loads(meta_text)
             )
             print(f"{spec.name}: {'matches' if same else 'DIFFERS from'} a rebuild")
             status |= 0 if same else 1
