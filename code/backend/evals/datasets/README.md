@@ -60,6 +60,16 @@ mock provider(프롬프트를 그대로 따라 말함)로 첫 리포트를 돌�
 - `tests/test_eval_holdout.py`가 개발용과 겹치지 않음, 채점 구멍(프롬프트 따라 말하기, 선택지 나열)이 없음, 키워드 규칙에 우연히 걸리는 문항이 없음을 고정한다. 이 테스트를 만들 때 개발용과 똑같은 프롬프트 3개를 실수로 다시 쓴 것을 잡아냈다.
 - 한계: 60개라 신뢰구간이 넓어 작은 차이는 구분되지 않는다. 작성자(AI)가 개발용 결과를 본 뒤 썼으므로 난이도 감각이 비슷할 수 있다.
 
+## v2 (`routing_v2_dev`, `routing_v2_holdout`)
+
+[구성과 사전 등록](../../../../docs/evals/2026-11-25_dataset-v2.md)에 자세히 있다. 요약:
+
+- `routing_v2_dev.jsonl` 600문항(셀당 30), `routing_v2_holdout.jsonl` 400문항(셀당 20, 동결). 셀은 언어 2 × 범주 5 × 난이도 2이다. v1과 달리 정확도 95%를 통계적으로 보장할 수 있는 크기를 목표로 했다.
+- 각 파일의 절반은 직접 쓴 문항(id에 `man`), 절반은 `scripts/routing_v2`의 생성기가 만든 문항(id에 `gen`)이다. 생성 문항은 정답을 코드가 계산하고, 테스트가 다른 코드로 다시 풀어 비교한다. 같은 템플릿의 문항은 서로 비슷해서 실제 표본 수는 문항 수보다 작다.
+- 규칙 라우터 키워드와 입력 가드에 걸리는 문항은 없다(v1과 달리 `rules` 모드의 효과를 재지 않는다). 기존 데이터와 프롬프트가 겹치지 않는다.
+- 직접 쓴 사실·번역·분류 정답과 난이도 라벨은 **검토 전**이다(`.meta.json`의 `references_reviewed`, `labels_reviewed`).
+- 재생성은 `uv run python -m scripts.routing_v2.build`, 파일이 재생성 결과와 같은지 확인은 `--check`이다. 해시가 바뀌므로 수집 후에는 고치지 않는다.
+
 ## 파일
 
 | 파일 | 설명 |
@@ -67,3 +77,5 @@ mock provider(프롬프트를 그대로 따라 말함)로 첫 리포트를 돌�
 | `routing_v1.jsonl` | 한 줄에 항목 하나 (`EvalItem` 스키마, `evals/schema.py`) |
 | `routing_v1.meta.json` | 출처, 라벨 검토 여부 |
 | `routing_v1_holdout.jsonl` / `.meta.json` | 보류 데이터 60개(동결)와 메타 |
+| `routing_v2_dev.jsonl` / `.meta.json` | 개발용 600개와 메타 |
+| `routing_v2_holdout.jsonl` / `.meta.json` | 보류 데이터 400개(동결)와 메타 |

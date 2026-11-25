@@ -37,3 +37,7 @@ select = ["E", "F", "I", "UP", "B"]
 # ruff counts Hangul as double width, so Korean report prose trips E501 well before 100 columns.
 "evals/report.py" = ["E501"]
 "evals/check.py" = ["E501"]
+# Hand-written Korean/English prompts and fact tables are data, kept one item per line.
+"scripts/routing_v2/*.py" = ["E501"]
+# The independent solvers hold bilingual prompt patterns, one regex per line.
+"tests/test_eval_v2.py" = ["E501"]

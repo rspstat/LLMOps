@@ -1,0 +1,13 @@
+{
+  "name": "routing_v2_dev",
+  "created": "2026-11-25",
+  "authored_by": "Claude (AI assistant). Hand-written items were written for this repo; generated items come from seeded templates in scripts/routing_v2 whose references are computed by code.",
+  "labels_reviewed": false,
+  "references_reviewed": false,
+  "items": 600,
+  "hand_written": 300,
+  "generated": 300,
+  "frozen": false,
+  "purpose": "selection set for the accuracy-floor threshold recommendation (`evals.run recommend`). Thresholds and policy are chosen here and never on routing_v2_holdout.",
+  "note": "difficulty labels are an unreviewed AI draft. References of generated items and of hand-written items built with `calc` or a Python snippet are computed by script; the other hand-written references (facts, translations, classifications) were typed and need a human check. Rebuild with `python -m scripts.routing_v2.build`."
+}
