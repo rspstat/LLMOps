@@ -20,6 +20,8 @@ routing_v1.jsonl ──collect──▶ cache/<이름>.jsonl ──report──�
 uv run python -m evals.run validate                          # 데이터셋 검사
 uv run python -m evals.run collect --name sample --limit 20    # 기본 mock: 키 없이 전체 흐름 확인
 uv run python -m evals.run report  --name sample             # 리포트 생성
+uv run python -m evals.run recommend --name dev-v2a --min-accuracy 0.90 \
+    --verify-name hold-v2a --verify-dataset evals/datasets/routing_v1_holdout.jsonl   # 목표 정확도에서 τ 고르기
 
 # 실제 모델: .env 에 SMALL_PROVIDER / FRONTIER_PROVIDER / JUDGE_PROVIDER 와 키를 설정한 뒤
 uv run python -m evals.run collect --name real --dry-run     # 호출 수·예상 비용 상한만 출력
@@ -30,6 +32,17 @@ ALLOW_LIVE_CALLS=1 uv run python -m evals.run collect --name real --budget-usd 0
 - 중단해도 캐시에서 이어서 실행되고, 모델·프롬프트·정책·`max_tokens`가 바뀐 항목만 다시 수집된다.
 - `report`는 캐시만 읽는다. `--taus 0.5,0.7,0.9`로 임계값을 바꿀 수 있다.
 - `cache/`와 `reports/`는 `.gitignore` 대상이다. 의미 있는 결과는 `docs/`로 복사해 커밋한다.
+
+## 목표 정확도에서 임계값 고르기 (`recommend`)
+
+`report`가 비용·정확도 곡선 전체를 보여 준다면, `recommend`는 "정확도 90% 이상이 필요하다. 어떤 τ를 쓰고 믿어도 되는가?"에 답한다. 캐시만 읽고 모델은 호출하지 않는다.
+
+- 후보 τ는 판정기가 `easy`로 낸 p(easy) 값이다. 정확도의 **단측 95% Wilson 하한**이 목표 이상인 후보 중 비용이 가장 낮은 것을 고르고, 비용이 같으면 더 큰 τ를 고른다(`--confidence`로 신뢰수준을 바꾼다). 점추정이 목표를 넘는 것만으로는 합격이 아니다.
+- 합격이 없으면 "보장할 수 없다"고 답하고, 정확도가 목표를 넘는 가장 싼 후보의 하한이 목표에 닿는 데 **필요한 항목 수**를 알려 준다.
+- `--verify-name`과 `--verify-dataset`을 주면 고른 τ를 고르는 데 쓰지 않은 캐시에서 다시 재서 그 결과를 보장으로 삼는다. 같은 데이터에서 고르고 같은 데이터로 보장하면 낙관적이기 때문이다. 검증 데이터의 `.meta.json`에 `consumed`가 있으면 경고한다.
+- 종료 코드: 0은 선택됨(검증을 줬다면 통과), 1은 오류, 2는 mock 캐시 거부, 3은 보장할 수 있는 τ가 없거나 검증 불합격이다. `--json`은 기계가 읽는 출력이다.
+- 출력의 `ROUTER_PROMOTE_THRESHOLD`와 `ROUTER_POLICY`는 **함께** 써야 한다. τ는 측정한 판정 정책에서만 의미가 있다. `.env`를 자동으로 바꾸지는 않는다.
+- 80·60문항의 하한은 넓다. 실제 결과와 한계는 [2026-11-25 기록](../../../docs/evals/2026-11-25_threshold-recommendation.md)에 있다.
 
 ## 실측 (실제 모델로 수집)
 

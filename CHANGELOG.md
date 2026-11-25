@@ -19,6 +19,7 @@
 - **웹 화면** (2026-10-13~11-03): React + Vite + TypeScript. 요청이 지나간 단계 애니메이션, 결과 카드, 이력 표, 라이트/다크 모드, 모바일 폭 지원, 상용만 썼을 때 대비 **아낀 금액** 표시.
 - **Docker 실행 파일** (2026-11-03): `Dockerfile`, `compose.yaml`, `.dockerignore`. 작성 환경에 Docker가 없어 이미지 빌드는 직접 실행해 보지 못했다.
 - **오픈소스 저장소 문서**: LICENSE(MIT), CONTRIBUTING, SECURITY, CHANGELOG, 문서 색인, 이슈·PR 템플릿.
+- **임계값 추천** (2026-11-25): `python -m evals.run recommend`. 목표 정확도를 주면 정확도의 단측 95% Wilson 하한이 목표 이상인 가장 싼 임계값을 고르고, 보장할 수 없으면 필요한 항목 수를 알려 준다. 고르는 데 쓰지 않은 캐시에서 다시 재서 검증한다. 결과는 [docs/evals/2026-11-25_threshold-recommendation.md](docs/evals/2026-11-25_threshold-recommendation.md).
 
 ### 변경
 
