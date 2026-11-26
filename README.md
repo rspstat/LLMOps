@@ -24,6 +24,8 @@ cp code/backend/.env.example code/backend/.env   # GATEWAY_API_KEY 에 임의의
 docker compose up --build
 ```
 
+> 이미지에는 분류기(`train` 의존성과 가중치)가 없고 PostgreSQL 드라이버는 있다.
+>
 > `Dockerfile`과 `compose.yaml`은 작성 환경에 Docker가 없어 이미지 빌드를 직접 실행해 보지 못했다(같은 단계는 Docker 없이 확인했다). 문제가 있으면 이슈로 알려 주기 바란다.
 
 **직접 실행** (필요한 것: [uv](https://docs.astral.sh/uv/), 웹 화면을 빌드할 때만 Node.js)

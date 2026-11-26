@@ -19,8 +19,9 @@ RUN pip install --no-cache-dir uv==0.13.0 \
 
 WORKDIR /app/code/backend
 COPY code/backend/pyproject.toml code/backend/uv.lock code/backend/.python-version ./
-# Only the runtime dependencies; the lock file keeps the versions identical to development.
-RUN UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev
+# Runtime dependencies and the PostgreSQL driver; the lock file keeps the versions identical to
+# development. The classifiers (`train` group, about 3 GB) are not in this image.
+RUN UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev --group postgres
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY code/backend/ ./

@@ -13,5 +13,6 @@ docs
 code/backend/.env
 code/backend/.env.*
 code/backend/data
+code/backend/checkpoints
 code/backend/evals/cache
 code/backend/evals/reports
