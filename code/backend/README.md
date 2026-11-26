@@ -6,11 +6,21 @@ FastAPI 게이트웨이와 라우팅 평가 도구이다. 프로젝트 전체 �
 
 ```bash
 cd code/backend
-uv sync                                  # 의존성 설치 (.venv 생성)
+uv sync                                  # 의존성 설치 (.venv 생성). 아래 "선택 의존성" 참고
 cp .env.example .env                     # PowerShell: Copy-Item .env.example .env
                                          # GATEWAY_API_KEY 에 임의의 긴 문자열을 채운다
 uv run uvicorn gateway.app:create_app --factory --port 8000
 ```
+
+### 선택 의존성
+
+| 그룹 | 용도 |
+|---|---|
+| `train` | 분류기 학습·추론(PyTorch CUDA 약 3GB) |
+| `postgres` | `DATABASE_URL=postgresql://…` |
+| `postgres-test` | 저장소 테스트용 임시 PostgreSQL 서버 |
+
+`uv sync`는 **고르지 않은 그룹의 패키지를 지운다.** 개발할 때는 `uv sync --all-groups`, 필요한 것만이면 `uv sync --group postgres`처럼 지정한다. 설치하지 않은 그룹이 필요한 테스트는 건너뛴다.
 
 설정은 환경변수나 이 폴더의 `.env`에서 읽는다. 항목과 설명은 [`.env.example`](.env.example)에 있고, `uv run python -m evals.run check`가 `.env`가 실제로 무엇을 켜는지 값 없이 보여 준다. 기본값은 모두 오프라인 mock이라 키 없이 시작할 수 있다.
 
@@ -18,7 +28,7 @@ uv run uvicorn gateway.app:create_app --factory --port 8000
 
 ## 동작
 
-- 응답 헤더 `X-Request-ID`가 trace의 키이다. 기본 저장소는 `data/traces.sqlite3`(SQLite, 커밋되지 않음)이며 단계별(`guard` → `judge` → `router` → `provider` → `output_guard`) 판정·토큰·비용·지연이 기록된다.
+- 응답 헤더 `X-Request-ID`가 trace의 키이다. 기본 저장소는 `data/traces.sqlite3`(SQLite, 커밋되지 않음, `DATABASE_URL`로 PostgreSQL)이며 단계별(`guard` → `judge` → `router` → `provider` → `output_guard`) 판정·토큰·비용·지연이 기록된다.
 - 입력 가드가 막으면 400이다. 라우팅된 모델이 실패하면 다른 경로의 실제 모델이 대신 답하고(응답 헤더 `X-LLMOps-Fallback: true`, trace에 기록), 모두 실패하면 502이다.
 - 실제 모델 연결은 `.env`의 `SMALL_PROVIDER` / `FRONTIER_PROVIDER` / `JUDGE_PROVIDER`로 켠다([라우터 문서](router/README.md)).
 

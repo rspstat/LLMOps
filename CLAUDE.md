@@ -22,7 +22,7 @@ FastAPI 기반 **LLM 게이트웨이**: 입력 가드 → 라우팅 엔진 → �
 
 - Python 3.11+, FastAPI, Pydantic v2, pytest, ruff
 - 웹 화면: React + Vite + TypeScript, vitest (`code/frontend`). 의존성은 `package.json`/`package-lock.json`으로 관리한다.
-- 저장소: PostgreSQL(+pgvector 또는 Qdrant) 예정. 확정되면 `docs/architecture.md`의 결정 기록에 남긴다.
+- 저장소: trace는 SQLite(기본) 또는 PostgreSQL. 벡터 DB(pgvector·Qdrant)는 RAG를 할 때 정하고 `docs/architecture.md`의 결정 기록에 남긴다.
 - 의존성은 `pyproject.toml`로 관리하고 꼭 필요한 것만 추가한다. 새 의존성을 추가할 땐 이유를 한 줄로 설명한다.
 
 ## 명령어
@@ -33,7 +33,8 @@ Python은 uv로 관리한다 (`.python-version` = 3.12, `uv.lock` 커밋). 백�
 
 ```bash
 cd code/backend                                           # 이하 Python 명령은 여기서 실행
-uv sync                                                   # 환경 생성/동기화
+uv sync                                                   # 환경 생성/동기화 (선택 그룹은 지워진다)
+uv sync --all-groups                                      # 개발용: train, postgres, postgres-test 까지
 uv run pytest                                             # 테스트 (전부 mock, 네트워크 없음)
 uv run ruff check . && uv run ruff format --check .       # 린트 + 포맷 검사
 uv run uvicorn gateway.app:create_app --factory --port 8000   # 게이트웨이 실행 (.env 필요)

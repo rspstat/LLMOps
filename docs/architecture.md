@@ -118,8 +118,8 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | `detail_json` | TEXT | 사유, provider 이름, fallback 여부, 오류 요약, `client_request_id`, 입력 길이·해시, 판정 시 `probabilities`·`policy_version`·`threshold`·`p_easy`·`rule_hint` 등 |
 | `created_at` | TEXT | ISO-8601 UTC |
 
-- 이식성: `AUTOINCREMENT` 같은 방언 기능 없이 복합 PK만 쓰고, 타입은 TEXT / INTEGER / DOUBLE PRECISION으로 제한했다. PostgreSQL 이행 시 `detail_json` → JSONB, `created_at` → TIMESTAMPTZ.
-- 저장소 선택: `DATABASE_URL`(`sqlite:///경로`)을 `create_trace_store()`가 해석한다. `postgresql://`은 `NotImplementedError`. `TraceStore` 프로토콜은 `write_many(events)`(한 트랜잭션)와 `get(request_id)`(`seq` 순)이다.
+- 이식성: `AUTOINCREMENT` 같은 방언 기능 없이 복합 PK만 쓰고, 타입은 TEXT / INTEGER / DOUBLE PRECISION으로 제한했다. PostgreSQL에서도 이 타입 그대로 쓴다. JSON 검색이나 시간 질의가 필요해지면 `detail_json` → JSONB, `created_at` → TIMESTAMPTZ로 바꾼다.
+- 저장소 선택: `DATABASE_URL`을 `create_trace_store()`가 해석한다. `sqlite:///경로`(기본) 또는 `postgresql://…`(`gateway/trace_postgres.py`, 선택 의존성 `postgres`). 두 저장소는 같은 테이블이고 같은 계약 테스트를 통과한다. PostgreSQL 저장소는 호출마다 연결을 열며(풀 없음) URL은 비밀번호 때문에 `SecretStr`이다. `TraceStore` 프로토콜은 `write_many(events)`(한 트랜잭션)와 `get(request_id)`(`seq` 순)이다.
 - 개인정보: 프롬프트 본문은 기본적으로 저장하지 않는다(`input_chars`, `input_sha256` 앞 16자만). `TRACE_STORE_CONTENT=true`일 때만 `detail.input`에 저장한다. 레포가 Public이므로 DB 파일은 커밋하지 않는다(`*.sqlite3`는 `.gitignore`).
 - 조회: 요청한 키는 `GET /v1/traces/{request_id}`로 자기 요청의 단계를 읽는다(2026-11-26부터). 첫 이벤트에 기록한 키 이름으로 소유를 확인하고, 본문·상류 오류·가드 규칙 이름·분류기 점수는 내보내지 않는다(`gateway/trace_view.py`). 그 밖의 확인은 `TraceStore.get()`으로 한다.
 
@@ -258,3 +258,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-11-26 | **라우팅 판정기 비교**: 저장된 소형·상용 응답에 판정만 갈아 끼우는 방식(`rejudge`, `compare`)으로 Jev와 로컬 분류기를 비교. 92·90% 목표에서 TF-IDF·DistilBERT가 보류를 통과하고 절감이 더 커서 "대체 후보"로 기록, **기본 판정기는 그대로** | 판정 비용 0, 판정 p50 약 1~4ms(Jev 약 183ms), 보류 절감 71~80%(Jev 51.6%). 그러나 분류기는 같은 분포의 정답 740개를 학습했고 Jev는 학습 없이 판정해서 비교가 분류기에 유리하며, 보류는 블라인드가 아니다. 새 트래픽에서 확인하기 전에는 바꾸지 않음. [상세](evals/2026-11-26_router-classifier.md) |
 | 2026-11-26 | **스트리밍은 호환 방식**: 파이프라인(가드·라우팅·호출·장애 대체·출력 가드·trace)을 끝낸 뒤 완성된 답을 SSE 조각으로 보냄. 오류는 JSON 유지 | 출력 가드는 답 전체를 봐야 하고(조각에 걸친 개인정보는 보낸 뒤 가릴 수 없음) 실패한 모델은 첫 조각 전에 대체해야 함. `stream=True`를 쓰는 OpenAI 클라이언트가 그대로 동작. 대가: 첫 토큰 지연이 줄지 않음. 진짜 조각 전달은 가드를 창 단위로 바꾸는 작업이라 보류 |
 | 2026-11-26 | **이름 있는 키, 키별 요청 한도, 자기 trace 조회**: `GATEWAY_API_KEYS`(이름→키), `RATE_LIMIT_PER_MINUTE`(메모리 슬라이딩 창), `GET /v1/traces/{id}`(같은 키만, 허용한 필드만). 2026-10-13의 "조회 API를 두지 않는다"를 대체 | 여러 클라이언트를 구분해 비용 남용을 막고, 화면과 개발자가 요청 하나의 판정을 확인할 수 있게 함. 위험을 줄이려고 가드 규칙 이름·분류기 점수·상류 오류·본문은 숨기고 다른 키에는 404. 한계: 한도는 프로세스별이고 예산 상한이 아님, 키 만료·회전 없음 |
+| 2026-11-26 | **PostgreSQL trace 저장소**: SQLite와 같은 DDL·열 순서를 쓰는 `PostgresTraceStore`(psycopg 3, 선택 그룹 `postgres`). 시험은 wheel에 바이너리가 든 임시 서버(`pixeltable-pgserver`, 그룹 `postgres-test`)로 두 저장소에 같은 계약 테스트 | Docker와 설치형 PostgreSQL이 없는 환경에서도 실제 서버(16.15, Windows)로 검증하기 위함. 연결 풀은 두지 않음(부하가 커지면 풀이나 PgBouncer). 벡터 DB(RAG용)는 별개이고 정하지 않음 |
