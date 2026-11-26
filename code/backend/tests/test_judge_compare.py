@@ -1,5 +1,7 @@
 """The chat-model judge, `rejudge` and the judge comparison."""
 
+import asyncio
+import hashlib
 import json
 
 import pytest
@@ -13,7 +15,7 @@ from gateway import wiring
 from gateway.pipeline import Price
 from gateway.settings import Settings
 from providers.base import ProviderError, ProviderRequest, ProviderResponse
-from providers.llm_judge import MAX_JUDGE_TOKENS, LLMJudgeProvider
+from providers.llm_judge import MAX_JUDGE_TOKENS, PROMPT_VERSION, LLMJudgeProvider
 from router.policy import build_state, get_policy
 
 QUESTION = get_policy("v2a").question
@@ -68,6 +70,24 @@ async def test_llm_judge_reads_json_and_completes_the_other_probability():
 async def test_llm_judge_treats_unusable_replies_as_judge_failures(content):
     with pytest.raises(ProviderError):
         await LLMJudgeProvider(Reply(content)).decide("x", QUESTION)
+
+
+def test_the_llm_judge_prompt_is_pinned_to_its_version():
+    # Changing the wording without raising PROMPT_VERSION would silently reuse old judgements.
+    provider = Reply('{"choice": "easy", "probability": 0.9}')
+
+    async def sent() -> str:
+        await LLMJudgeProvider(provider).decide("STATE", QUESTION)
+        return " | ".join(m.content for m in provider.requests[-1].messages)
+
+    digest = hashlib.sha256(asyncio.run(sent()).encode()).hexdigest()[:16]
+    assert (PROMPT_VERSION, digest) == ("p1", "0120999ecfe5fe5d")
+
+
+def test_the_prompt_version_is_part_of_the_judge_identity(tmp_path):
+    settings = Settings(_env_file=None, judge_provider="llm")
+    _, _, judge = run.build_targets(settings)
+    assert judge.identity == f"llm-{PROMPT_VERSION}:mock:small"
 
 
 def test_llm_judge_is_billed_like_the_model_it_uses():

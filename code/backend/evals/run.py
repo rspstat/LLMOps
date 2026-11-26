@@ -36,7 +36,7 @@ from evals.scorers import RuleScorer
 from gateway.pipeline import Price
 from gateway.settings import Settings
 from gateway.wiring import build_judge, build_registry, judge_price
-from providers.llm_judge import MAX_JUDGE_TOKENS
+from providers.llm_judge import MAX_JUDGE_TOKENS, PROMPT_VERSION
 from router.policy import get_policy
 
 DEFAULT_DATASET = "evals/datasets/routing_v1.jsonl"
@@ -96,7 +96,8 @@ def build_targets(
         "mock": "mock:judge",
         "classifier": f"classifier:{Path(settings.router_classifier_dir).name}",
         "jev": f"jev:{settings.jev_model}@{settings.jev_base_url}",
-        "llm": "llm:" + {"small": small_id, "frontier": frontier_id}[settings.llm_judge_route],
+        "llm": f"llm-{PROMPT_VERSION}:"
+        + {"small": small_id, "frontier": frontier_id}[settings.llm_judge_route],
     }[settings.judge_provider]
     return (
         ModelTarget(

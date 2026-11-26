@@ -6,6 +6,9 @@ from providers.base import ChatMessage, Provider, ProviderError, ProviderRequest
 from providers.decision import ChoiceDecision, ChoiceQuestion, validate_decision
 
 MAX_JUDGE_TOKENS = 64
+# Part of the judge's identity in evaluation caches. Raise it whenever the wording below changes
+# (and record the change in docs/prompts/llm-judge.md), or old judgements would be reused.
+PROMPT_VERSION = "p1"
 
 _SYSTEM = "You are a classifier. Reply with one JSON object and nothing else."
 
