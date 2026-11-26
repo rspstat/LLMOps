@@ -11,7 +11,7 @@ state     = POLICY_TEXT + "\n\n### Request\n" + 사용자 요청 텍스트
 question  = key "difficulty", 선택지 {easy, hard} (각각 설명 포함)
 ```
 
-라우터는 `p(easy) ≥ ROUTER_PROMOTE_THRESHOLD`(기본 0.7)이고 `choice == "easy"`일 때만 소형 모델로 보낸다. 그 외는 상용 모델로 승격한다. 판정이 실패하면 규칙 결과를 쓴다.
+라우터는 `p(easy) ≥ ROUTER_PROMOTE_THRESHOLD`(기본 0.51. 2026-11-26 전에는 0.7이었고 아래 비교 기록은 그 값 기준이다)이고 `choice == "easy"`일 때만 소형 모델로 보낸다. 그 외는 상용 모델로 승격한다. 판정이 실패하면 규칙 결과를 쓴다.
 
 ## v1 (2026-10-13, 초기 버전)
 

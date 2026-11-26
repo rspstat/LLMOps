@@ -101,7 +101,7 @@ def test_hybrid_easy_request_records_judge_then_router_then_provider(
     assert judged.confidence == max(judged.detail["probabilities"].values())
 
     assert router.detail["reason"] == "judge_easy"
-    assert router.detail["threshold"] == 0.7
+    assert router.detail["threshold"] == 0.51
     assert router.confidence == judged.detail["probabilities"]["easy"]
     assert router.latency_ms >= judged.latency_ms  # routing latency includes the judge call
     assert provider.detail["route"] == "small"
@@ -110,7 +110,7 @@ def test_hybrid_easy_request_records_judge_then_router_then_provider(
 def test_low_confidence_request_is_promoted_to_the_frontier_model(
     settings, trace_store, auth_headers
 ):
-    client = make_client(settings, trace_store, router_mode="hybrid")
+    client = make_client(settings, trace_store, router_mode="hybrid", router_promote_threshold=0.7)
     # 300 chars: no rule fires, but the mock judge is only ~60% sure it is easy (< 0.7).
     response = client.post(URL, json=chat("x" * 300), headers=auth_headers)
 
@@ -120,10 +120,15 @@ def test_low_confidence_request_is_promoted_to_the_frontier_model(
     assert events[2].detail["reason"] == "promoted_low_confidence"
 
 
-def test_promotion_threshold_comes_from_settings(settings, trace_store, auth_headers):
-    client = make_client(settings, trace_store, router_mode="hybrid", router_promote_threshold=0.5)
-    response = client.post(URL, json=chat("x" * 300), headers=auth_headers)
-    assert response.json()["model"] == "mock-small"
+@pytest.mark.parametrize(("threshold", "model"), [(0.55, "mock-small"), (0.65, "mock-frontier")])
+def test_promotion_threshold_comes_from_settings(
+    settings, trace_store, auth_headers, threshold, model
+):
+    client = make_client(
+        settings, trace_store, router_mode="hybrid", router_promote_threshold=threshold
+    )
+    response = client.post(URL, json=chat("x" * 300), headers=auth_headers)  # p(easy) = 0.6
+    assert response.json()["model"] == model
 
 
 def test_explicit_rule_hit_skips_the_judge_in_hybrid_mode(settings, trace_store, auth_headers):

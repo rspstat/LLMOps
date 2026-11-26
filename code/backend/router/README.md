@@ -9,7 +9,7 @@
 | 모드 | 동작 |
 |---|---|
 | `rules` | 길이·키워드 규칙만 (기본) |
-| `hybrid` | 규칙에 걸리면 확정, 아니면 판정기(Jev)가 easy/hard와 확률을 판정. `p(easy) ≥ ROUTER_PROMOTE_THRESHOLD`(0.7)일 때만 소형 모델, 아니면 상용 모델로 승격 |
+| `hybrid` | 규칙에 걸리면 확정, 아니면 판정기(Jev)가 easy/hard와 확률을 판정. `p(easy) ≥ ROUTER_PROMOTE_THRESHOLD`(기본 0.51, 정책 v2a 기준)일 때만 소형 모델, 아니면 상용 모델로 승격 |
 | `judge_only` | 항상 판정기에 질의 (규칙과 비교 실험용) |
 
 ## 판정 정책

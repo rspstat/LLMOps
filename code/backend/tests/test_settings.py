@@ -53,7 +53,7 @@ def test_blank_lines_in_the_env_file_fall_back_to_the_defaults(tmp_path):
     )
     settings = Settings(_env_file=env)
     assert settings.jev_price_out_per_mtok == 0.0
-    assert settings.router_promote_threshold == 0.7 and settings.max_output_tokens == 1024
+    assert settings.router_promote_threshold == 0.51 and settings.max_output_tokens == 1024
     assert settings.jev_model == "jev-latest"  # blank text also means "default", not an empty model
 
 

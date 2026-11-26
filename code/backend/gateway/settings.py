@@ -47,7 +47,9 @@ class Settings(BaseSettings):
     router_frontier_keywords: tuple[str, ...] = DEFAULT_FRONTIER_KEYWORDS
     router_default_confidence: float = 0.5
     # The small model needs p(easy) >= this from the judge; otherwise the request is promoted.
-    router_promote_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    # 0.51 was verified on the v2 holdout for a 92% accuracy target, with policy v2a only
+    # (docs/evals/2026-11-25_dataset-v2-holdout-results.md). It is meaningless for another policy.
+    router_promote_threshold: float = Field(default=0.51, ge=0.0, le=1.0)
     # Which judge policy wording is sent with every request (router/policy.py). Versions are never
     # edited, so a trace or an evaluation names exactly what the judge was asked.
     router_policy: str = DEFAULT_POLICY_VERSION

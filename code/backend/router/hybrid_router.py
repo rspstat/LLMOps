@@ -15,7 +15,7 @@ logger = logging.getLogger("llmops.router")
 class HybridConfig:
     # The small model is used only when the judge says "easy" with at least this probability;
     # everything else is promoted to the frontier model.
-    promote_threshold: float = 0.7
+    promote_threshold: float = 0.51
     # Ask the judge for every request instead of letting an explicit rule short-circuit it.
     # Used to compare the rules against the judge on the same traffic.
     judge_only: bool = False

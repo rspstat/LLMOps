@@ -25,6 +25,7 @@
 
 ### 변경
 
+- `ROUTER_PROMOTE_THRESHOLD`의 기본값을 0.7에서 **0.51**로 바꿨다(2026-11-26). v2 보류 데이터에서 검증한 값이고 정책 v2a에서만 의미가 있다.
 - 기본 판정 정책을 v1에서 **v2a**로 바꿨다(2026-11-03). v1은 `ROUTER_POLICY=v1`로 재현할 수 있다.
 - 모든 오류 응답을 OpenAI 오류 형식 `{"error": {message, type, param, code}}`로 통일했다(401, 404, 405, 422, 500 포함).
 - 저장소를 `code/backend`와 `code/frontend`로 나눴다.
