@@ -86,6 +86,7 @@ def build_pipeline(
             InputGuardConfig(
                 max_input_chars=settings.guard_max_input_chars,
                 block_injection=settings.guard_block_injection,
+                rules_version=settings.guard_injection_rules,
                 pii_action=settings.guard_pii_action,
                 pii_kinds=settings.guard_pii_kinds,
             )

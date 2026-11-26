@@ -5,7 +5,7 @@ import unicodedata
 
 def is_invisible(char: str) -> bool:
     """Zero-width and other format characters (category Cf), plus the soft hyphen."""
-    return unicodedata.category(char) == "Cf" or char == "­"
+    return unicodedata.category(char) == "Cf" or char == "\u00ad"
 
 
 def normalize_with_offsets(text: str) -> tuple[str, list[int]]:

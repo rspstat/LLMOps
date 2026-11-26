@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # Input guard
     guard_max_input_chars: int = 8000
     guard_block_injection: bool = True
+    # Version of the injection rules (guards/injection_rules.py).
+    guard_injection_rules: Literal["v1", "v2"] = "v1"
     # Personal data and credentials in requests. `mask`: models and the judge see placeholders and
     # the answer gets the originals back. `block`: reject the request. `off`: pass it on.
     guard_pii_action: PiiAction = "mask"
