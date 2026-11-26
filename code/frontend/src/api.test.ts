@@ -134,6 +134,8 @@ describe("sendChat", () => {
     const outcome = await sendChat("k", "x", { fetchImpl: impl, now: ticker(0, 12) });
 
     expect(outcome).toMatchObject({ ok: false, status: 0, code: "network_error", latencyMs: 12 });
+    // The exact text: these messages were once saved garbled and no test noticed.
+    expect(outcome).toMatchObject({ message: "게이트웨이에 연결하지 못했습니다." });
   });
 
   it("handles a non-JSON error page", async () => {
@@ -141,7 +143,12 @@ describe("sendChat", () => {
 
     const outcome = await sendChat("k", "x", { fetchImpl: impl });
 
-    expect(outcome).toMatchObject({ ok: false, status: 502, code: "invalid_response" });
+    expect(outcome).toMatchObject({
+      ok: false,
+      status: 502,
+      code: "invalid_response",
+      message: "게이트웨이의 응답을 해석하지 못했습니다.",
+    });
   });
 
   it("falls back to a generic code when an error body has no error object", async () => {
@@ -157,7 +164,12 @@ describe("sendChat", () => {
 
     const outcome = await sendChat("k", "x", { fetchImpl: impl });
 
-    expect(outcome).toMatchObject({ ok: false, status: 200, code: "invalid_response" });
+    expect(outcome).toMatchObject({
+      ok: false,
+      status: 200,
+      code: "invalid_response",
+      message: "응답에 답변이 없습니다.",
+    });
   });
 
   it("keeps the fallback flag from the headers", async () => {

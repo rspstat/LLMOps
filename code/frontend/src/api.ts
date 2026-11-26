@@ -63,7 +63,7 @@ export async function sendChat(
     });
   } catch {
     const base = { status: 0, requestId: null, latencyMs: Math.round(now() - started) };
-    return failure(base, "network_error", "寃뚯씠?몄썾?댁뿉 ?곌껐?섏? 紐삵뻽?듬땲??");
+    return failure(base, "network_error", "게이트웨이에 연결하지 못했습니다.");
   }
 
   const base = {
@@ -76,7 +76,7 @@ export async function sendChat(
   try {
     body = await response.json();
   } catch {
-    return failure(base, "invalid_response", "寃뚯씠?몄썾?댁쓽 ?묐떟???댁꽍?섏? 紐삵뻽?듬땲??");
+    return failure(base, "invalid_response", "게이트웨이의 응답을 해석하지 못했습니다.");
   }
 
   if (!response.ok) {
@@ -90,12 +90,12 @@ export async function sendChat(
   }
 
   if (!isRecord(body)) {
-    return failure(base, "invalid_response", "?묐떟???듬????놁뒿?덈떎.");
+    return failure(base, "invalid_response", "응답에 답변이 없습니다.");
   }
   const choice = Array.isArray(body.choices) ? body.choices[0] : null;
   const message = isRecord(choice) && isRecord(choice.message) ? choice.message : null;
   if (!message || typeof message.content !== "string") {
-    return failure(base, "invalid_response", "?묐떟???듬????놁뒿?덈떎.");
+    return failure(base, "invalid_response", "응답에 답변이 없습니다.");
   }
   const usage = isRecord(body.usage) ? body.usage : null;
 
