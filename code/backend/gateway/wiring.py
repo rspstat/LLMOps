@@ -1,6 +1,7 @@
 from gateway.pipeline import Pipeline, Price
 from gateway.settings import Settings
 from guards.input_guard import InputGuard, InputGuardConfig
+from guards.output_guard import OutputGuard, OutputGuardConfig
 from providers.decision import DecisionProvider
 from providers.jev import JevProvider
 from providers.mock import MockProvider
@@ -85,6 +86,15 @@ def build_pipeline(
             InputGuardConfig(
                 max_input_chars=settings.guard_max_input_chars,
                 block_injection=settings.guard_block_injection,
+                pii_action=settings.guard_pii_action,
+                pii_kinds=settings.guard_pii_kinds,
+            )
+        ),
+        output_guard=OutputGuard(
+            OutputGuardConfig(
+                pii_action=settings.guard_output_pii_action,
+                pii_kinds=settings.guard_pii_kinds,
+                canaries=settings.guard_output_canaries,
             )
         ),
         router=build_router(settings, judge),

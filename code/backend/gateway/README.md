@@ -13,6 +13,8 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 | `X-LLMOps-P-Easy` | 판정기가 낸 `p(easy)`(판정기를 거친 요청만) |
 | `X-LLMOps-Cost-USD` | 이 요청의 비용(판정 호출 포함) |
 | `X-LLMOps-Baseline-Cost-USD` | 같은 답을 상용 모델 단가로만 계산한 값. 상용 단가가 설정되지 않으면 생략. 둘의 차이가 아낀 금액(추정치) |
+| `X-LLMOps-PII-Masked` | 모델에 보내기 전에 가린 값의 개수(가린 것이 없으면 생략) |
+| `X-LLMOps-Output-Guard` | 출력 가드가 답에 한 일: `allow` / `mask` / `block`(꺼져 있으면 생략). `block`이면 본문이 비고 `finish_reason`이 `content_filter` |
 
 ## 오류 형식
 

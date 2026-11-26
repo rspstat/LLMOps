@@ -44,9 +44,14 @@ def test_happy_path_returns_openai_shaped_response_and_full_trace(
     assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"] > 0
 
     events = trace_store.get(request_id)
-    assert stages(events) == [("guard", "allow"), ("router", "small"), ("provider", "ok")]
-    assert [e.seq for e in events] == [0, 1, 2]
-    guard, router, provider = events
+    assert stages(events) == [
+        ("guard", "allow"),
+        ("router", "small"),
+        ("provider", "ok"),
+        ("output_guard", "allow"),
+    ]
+    assert [e.seq for e in events] == [0, 1, 2, 3]
+    guard, router, provider, _output = events
     assert guard.confidence == 0.0 and router.confidence == 0.5
     assert provider.model == "mock-small"
     assert provider.prompt_tokens == usage["prompt_tokens"]
@@ -69,7 +74,12 @@ def test_keyword_routes_to_frontier_and_cost_uses_configured_price(
 
     assert response.json()["model"] == "mock-frontier"
     events = trace_store.get(response.headers["X-Request-ID"])
-    assert stages(events) == [("guard", "allow"), ("router", "frontier"), ("provider", "ok")]
+    assert stages(events) == [
+        ("guard", "allow"),
+        ("router", "frontier"),
+        ("provider", "ok"),
+        ("output_guard", "allow"),
+    ]
     usage = response.json()["usage"]
     expected = usage["prompt_tokens"] + 2 * usage["completion_tokens"]
     assert events[2].cost_usd == pytest.approx(expected)
@@ -141,6 +151,7 @@ def test_failed_small_model_fails_over_to_the_frontier_model(settings, trace_sto
         ("router", "small"),
         ("provider", "error"),
         ("provider", "ok"),
+        ("output_guard", "allow"),
     ]
     assert events[2].detail["fallback"] is False and "simulated outage" in events[2].detail["error"]
     assert events[3].detail["fallback"] is True

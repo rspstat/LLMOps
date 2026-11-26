@@ -1,8 +1,9 @@
 import re
-import unicodedata
 from dataclasses import dataclass
 
-from guards.base import GuardAction, GuardResult
+from guards.base import GuardAction, GuardResult, PiiAction
+from guards.normalize import fold
+from guards.pii import PII_KINDS, find_pii
 
 # Minimal first-pass filter: obvious, high-precision phrases only. Real detection (classifier,
 # Jev, attack-prompt benchmarks) arrives in roadmap stage 4.
@@ -37,6 +38,10 @@ _INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
 class InputGuardConfig:
     max_input_chars: int = 8000
     block_injection: bool = True
+    # `block` rejects the request here. `mask` is applied by the pipeline (it has to rewrite the
+    # messages), so `check` lets such a request through.
+    pii_action: PiiAction = "mask"
+    pii_kinds: tuple[str, ...] = PII_KINDS
 
 
 class InputGuard:
@@ -49,11 +54,15 @@ class InputGuard:
         if len(text) > self.config.max_input_chars:
             return self._block("input_too_long")
         if self.config.block_injection:
-            # NFKC folds full-width letters etc. so trivial obfuscation does not slip through.
-            normalized = " ".join(unicodedata.normalize("NFKC", text).split())
+            # Folding removes full-width letters and zero-width characters (cheap obfuscation).
+            normalized = fold(text)
             for label, pattern in _INJECTION_PATTERNS:
                 if pattern.search(normalized):
                     return self._block(f"prompt_injection:{label}")
+        if self.config.pii_action == "block":
+            matches = find_pii(text, self.config.pii_kinds)
+            if matches:
+                return self._block(f"pii:{matches[0].kind}")
         return GuardResult(GuardAction.ALLOW, "ok", 0.0)
 
     @staticmethod

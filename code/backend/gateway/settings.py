@@ -3,6 +3,8 @@ from typing import Any, Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from guards.base import PiiAction
+from guards.pii import PII_KINDS
 from providers.openai_compat import RESERVED_BODY_KEYS
 from router.policy import DEFAULT_POLICY_VERSION, get_policy
 from router.rule_router import DEFAULT_FRONTIER_KEYWORDS
@@ -39,6 +41,15 @@ class Settings(BaseSettings):
     # Input guard
     guard_max_input_chars: int = 8000
     guard_block_injection: bool = True
+    # Personal data and credentials in requests. `mask`: models and the judge see placeholders and
+    # the answer gets the originals back. `block`: reject the request. `off`: pass it on.
+    guard_pii_action: PiiAction = "mask"
+    guard_pii_kinds: tuple[str, ...] = PII_KINDS
+
+    # Output guard. The PII action applies to values the model produced itself; canaries are secret
+    # strings planted in system prompts, and an answer containing one is blocked.
+    guard_output_pii_action: PiiAction = "mask"
+    guard_output_canaries: tuple[str, ...] = ()
 
     # Router. `rules` = stage-1 behaviour (no judge calls); `hybrid` = rule hit is final, otherwise
     # ask the judge; `judge_only` = always ask the judge (to compare it against the rules).
@@ -86,6 +97,14 @@ class Settings(BaseSettings):
     small_price_out_per_mtok: float = 0.0
     frontier_price_in_per_mtok: float = 0.0
     frontier_price_out_per_mtok: float = 0.0
+
+    @field_validator("guard_pii_kinds")
+    @classmethod
+    def _known_pii_kinds(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        unknown = sorted(set(value) - set(PII_KINDS))
+        if unknown:
+            raise ValueError(f"unknown PII kinds {unknown}; known: {', '.join(PII_KINDS)}")
+        return value
 
     @field_validator("router_policy")
     @classmethod

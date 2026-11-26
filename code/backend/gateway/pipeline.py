@@ -1,11 +1,13 @@
 import hashlib
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from gateway.trace import TraceRecorder
-from guards.base import GuardResult
+from guards.base import GuardAction, GuardResult
 from guards.input_guard import InputGuard
+from guards.output_guard import OutputGuard
+from guards.pii import Masker, count_kinds, find_pii
 from providers.base import (
     ChatMessage,
     Provider,
@@ -53,6 +55,8 @@ class Completed:
     provider: str
     fallback_used: bool
     baseline_cost_usd: float | None = None
+    pii_masked: int = 0  # values replaced in the request before it left the gateway
+    output_action: GuardAction | None = None  # None when the output guard is switched off
 
 
 def _elapsed_ms(start: float) -> int:
@@ -60,11 +64,15 @@ def _elapsed_ms(start: float) -> int:
 
 
 class Pipeline:
-    """Input guard -> router -> provider (with failover), recording one trace event per stage.
+    """Input guard -> router -> provider (with failover) -> output guard, one trace event each.
 
     When the router consulted a judge, a `judge` event is recorded just before the `router`
     event. The router event's latency covers the whole routing step, judge call included.
     Every provider attempt gets its own `provider` event, so a failover shows both attempts.
+
+    Personal data masked at the input never leaves the gateway: the judge and the models see
+    placeholders, and the originals are put back into the answer after the output guard. The
+    trace never holds detected personal data, whatever the guard settings are.
     """
 
     def __init__(
@@ -77,8 +85,10 @@ class Pipeline:
         max_output_tokens: int,
         store_content: bool = False,
         judge_price: Price | None = None,
+        output_guard: OutputGuard | None = None,
     ) -> None:
         self._guard = guard
+        self._output_guard = output_guard if output_guard and output_guard.enabled else None
         self._router = router
         self._providers = providers
         self._prices = prices
@@ -99,15 +109,28 @@ class Pipeline:
 
         start = time.perf_counter()
         guard = self._guard.check(all_text)
+        config = self._guard.config
+        masker = None
+        if not guard.blocked and config.pii_action == "mask":
+            masker = Masker([m.content for m in messages], config.pii_kinds)
+            messages = [replace(m, content=masker.mask(m.content)) for m in messages]
+            if masker.counts:
+                guard = GuardResult(GuardAction.MASK, "pii_masked", guard.score)
+
+        # What gets hashed and (optionally) stored is always the redacted text.
+        redacted = Masker([all_text]).mask(all_text)
         detail: dict = {
             "reason": guard.reason,
             "input_chars": len(all_text),
-            "input_sha256": hashlib.sha256(all_text.encode()).hexdigest()[:16],
+            "input_sha256": hashlib.sha256(redacted.encode()).hexdigest()[:16],
         }
+        found = count_kinds(find_pii(all_text, config.pii_kinds))
+        if config.pii_action != "off" and found:
+            detail["pii"] = found
         if client_request_id:
             detail["client_request_id"] = client_request_id
         if self._store_content:
-            detail["input"] = all_text
+            detail["input"] = redacted
         recorder.record(
             "guard",
             guard.action.value,
@@ -142,14 +165,39 @@ class Pipeline:
                 recorder, candidate.provider, request, route, price, fallback=index > 0
             )
             if response is not None:
+                baseline = self._baseline_cost(response)
+                response, output_action = self._screen_output(recorder, response, masker)
                 return Completed(
                     response,
                     route,
                     candidate.provider.name,
                     fallback_used=index > 0,
-                    baseline_cost_usd=self._baseline_cost(response),
+                    baseline_cost_usd=baseline,
+                    pii_masked=sum(masker.counts.values()) if masker else 0,
+                    output_action=output_action,
                 )
         raise ProviderUnavailableError("the routed provider and every fallback failed")
+
+    def _screen_output(
+        self, recorder: TraceRecorder, response: ProviderResponse, masker: Masker | None
+    ) -> tuple[ProviderResponse, GuardAction | None]:
+        """Run the output guard, then give the client its own values back."""
+        content, finish_reason, action = response.content, response.finish_reason, None
+        if self._output_guard is not None:
+            start = time.perf_counter()
+            check = self._output_guard.check(content)
+            detail: dict = {"reason": check.reason}
+            if check.pii:
+                detail["pii"] = check.pii
+            recorder.record(
+                "output_guard", check.action.value, latency_ms=_elapsed_ms(start), detail=detail
+            )
+            content, action = check.content, check.action
+            if action is GuardAction.BLOCK:
+                finish_reason = "content_filter"
+        if masker is not None:
+            content = masker.restore(content)
+        return replace(response, content=content, finish_reason=finish_reason), action
 
     def _baseline_cost(self, response: ProviderResponse) -> float | None:
         price = self._prices.get("frontier", Price())

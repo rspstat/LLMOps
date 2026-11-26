@@ -1,9 +1,14 @@
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
+
+# What to do with personal data: leave it, replace it, or refuse the request or answer.
+PiiAction = Literal["off", "mask", "block"]
 
 
 class GuardAction(StrEnum):
     ALLOW = "allow"
+    MASK = "mask"  # passed on with parts of the text replaced
     BLOCK = "block"
 
 

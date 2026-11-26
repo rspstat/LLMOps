@@ -27,12 +27,18 @@ def _route_headers(outcome: Completed, recorder: TraceRecorder) -> dict[str, str
     `X-LLMOps-Cost-USD` is the whole request: judge call plus every provider attempt.
     `X-LLMOps-Baseline-Cost-USD` is what the answer would have cost on the frontier model alone
     (omitted when no frontier price is set), so clients can show how much routing saved.
+    `X-LLMOps-PII-Masked` counts the values hidden from the models (omitted when none), and
+    `X-LLMOps-Output-Guard` says what the output guard did to the answer.
     """
     headers = {
         "X-LLMOps-Route": outcome.route.route.value,
         "X-LLMOps-Fallback": "true" if outcome.fallback_used else "false",
         "X-LLMOps-Cost-USD": f"{sum(e.cost_usd or 0.0 for e in recorder.events):.8f}",
     }
+    if outcome.pii_masked:
+        headers["X-LLMOps-PII-Masked"] = str(outcome.pii_masked)
+    if outcome.output_action is not None:
+        headers["X-LLMOps-Output-Guard"] = outcome.output_action.value
     if outcome.baseline_cost_usd is not None:
         headers["X-LLMOps-Baseline-Cost-USD"] = f"{outcome.baseline_cost_usd:.8f}"
     reason = _header_token(outcome.route.reason.split(":", 1)[0])

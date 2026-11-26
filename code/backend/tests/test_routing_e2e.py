@@ -39,6 +39,7 @@ def test_default_rules_mode_never_calls_the_judge(settings, trace_store, auth_he
         ("guard", "allow"),
         ("router", "small"),
         ("provider", "ok"),
+        ("output_guard", "allow"),
     ]
 
 
@@ -89,9 +90,10 @@ def test_hybrid_easy_request_records_judge_then_router_then_provider(
         ("judge", "easy"),
         ("router", "small"),
         ("provider", "ok"),
+        ("output_guard", "allow"),
     ]
-    guard, judged, router, provider = events
-    assert [e.seq for e in events] == [0, 1, 2, 3]
+    guard, judged, router, provider, _output = events
+    assert [e.seq for e in events] == [0, 1, 2, 3, 4]
 
     assert judged.model == "mock-judge"
     assert judged.prompt_tokens > 0 and judged.completion_tokens == 1
@@ -141,6 +143,7 @@ def test_explicit_rule_hit_skips_the_judge_in_hybrid_mode(settings, trace_store,
         ("guard", "allow"),
         ("router", "frontier"),
         ("provider", "ok"),
+        ("output_guard", "allow"),
     ]
 
 
@@ -168,6 +171,7 @@ def test_judge_outage_still_answers_using_the_rule_result(settings, trace_store,
         ("judge", "error"),
         ("router", "small"),
         ("provider", "ok"),
+        ("output_guard", "allow"),
     ]
     assert "simulated outage" in events[1].detail["error"]
     assert events[1].cost_usd is None and events[1].model is None
