@@ -4,7 +4,7 @@
 
 ## 현재 상태
 
-도구는 mock으로 검증했고, 2026-10-13에 Qwen(소형 `qwen3.7-flash`, 상용 `qwen3.8-max`)과 Jev로 80문항을 처음 실측했다(약 $0.009). 결과와 한계는 [docs/evals/2026-10-13_qwen-first-run.md](../../../docs/evals/2026-10-13_qwen-first-run.md)에 있다. mock으로 만든 리포트의 숫자는 여전히 의미가 없으며, 리포트 상단에 경고가 표시된다.
+도구는 mock으로 검증했고, 2026-10-13에 Qwen(소형 `qwen3.7-flash`, 상용 `qwen3.8-max`)과 Jev로 80문항을 처음 실측했다(약 $0.009). 결과와 한계는 [docs/evals/2026-10-13_qwen-first-run.md](../../../docs/evals/2026-10-13_qwen-first-run.md)에 있다. mock으로 만든 리포트의 숫자는 여전히 의미가 없으며, 리포트 상단에 경고가 표시된다. 2026-11-25에는 v2 데이터 1,000문항으로 임계값을 고르고 보류에서 검증했고([결과](../../../docs/evals/2026-11-25_dataset-v2-holdout-results.md)), 2026-11-26에는 가드([결과](../../../docs/evals/2026-11-26_guard-v1.md))와 판정기 비교([결과](../../../docs/evals/2026-11-26_router-classifier.md))를 쟀다.
 
 ## 흐름
 
@@ -172,4 +172,4 @@ uv run python -m evals.compare --dataset evals/datasets/routing_v2_holdout.jsonl
 | `rejudge.py`, `compare.py` | 저장된 응답에 판정만 다시 수집, 판정기 비교 |
 | `datasets/` | `routing_v1.jsonl`과 [README](datasets/README.md)(출처·한계) |
 
-예정(이후 단계): LLM-as-judge.
+긴 생성·창작 같은 정답 없는 문항을 모델이 채점하는 LLM-as-judge는 없다. 라우팅 판정기로 대화 모델을 쓰는 것(`JUDGE_PROVIDER=llm`)과는 다르다.

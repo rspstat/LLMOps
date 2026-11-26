@@ -100,12 +100,13 @@ flowchart LR
 - [x] **4. 가드 고도화**: 인젝션·PII 탐지, 공격 프롬프트 자동 생성, 방어율 측정 ([결과](docs/evals/2026-11-26_guard-v1.md): 처음 보는 공격의 탐지율 58.7%, 오탐 0/320)
 - [x] **5. 파인튜닝**: 라우팅/가드 분류기 (다국어 DistilBERT 1.35억 파라미터와 TF-IDF 기준선, 선택 의존성 `train`). 소형 judge는 라우팅 판정 분류기로 구현
 - [ ] **6. 벤치마크**: LLM 단독 vs 하이브리드, Jev vs 파인튜닝 분류기는 [측정](docs/evals/2026-11-26_router-classifier.md)(분류기가 절감이 크지만 같은 분포를 학습한 비교). LLM judge는 구현만 하고 실호출 측정은 남음
-- [ ] **7. 마무리**: 대시보드 정리, 회고 (최소 웹 화면은 먼저 구현함)
+- [x] **7. 마무리**: 대시보드 정리(출력 가드 단계, 단계별 기록), [회고 초안](docs/retrospective.md)
 
 그 밖에 필요한 것은 모델이 만드는 대로 보내는 스트리밍과 예산 상한이다(이름별 키·분당 한도·자기 trace 조회·PostgreSQL 저장소는 있다). 소형 오픈소스 모델 직접 서빙(vLLM·Transformers)과 RAG 연동은 방향만 있고 범위와 일정은 정하지 않았다.
 
 ## 문서와 기여
 
+- 만든 과정과 틀렸던 것은 [회고](docs/retrospective.md)에 정리했다.
 - 문서 색인은 [docs/README.md](docs/README.md)에 있다. 설계와 결정 기록은 [architecture.md](docs/architecture.md), 실측 결과는 [docs/evals/](docs/evals/)이다.
 - 모듈별 안내: [백엔드](code/backend/README.md) · [라우터](code/backend/router/README.md) · [평가 도구](code/backend/evals/README.md) · [웹 화면](code/frontend/README.md)
 - 개발 환경과 기여 규칙은 [CONTRIBUTING.md](CONTRIBUTING.md), 취약점 신고는 [SECURITY.md](SECURITY.md), 변경 내역은 [CHANGELOG.md](CHANGELOG.md)에 있다.

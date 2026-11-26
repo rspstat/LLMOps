@@ -9,7 +9,7 @@
 ```bash
 git clone https://github.com/rspstat/LLMOps.git
 cd LLMOps/code/backend
-uv sync                                  # 백엔드 의존성 설치
+uv sync                                  # 백엔드 의존성 설치 (분류기·PostgreSQL 테스트까지: uv sync --all-groups)
 cp .env.example .env                     # 테스트에는 키가 필요 없다. 기본값은 모두 오프라인 mock이다
                                          # (게이트웨이를 직접 띄울 때만 GATEWAY_API_KEY 를 채운다)
 uv run pytest                            # 테스트 (네트워크 없음)
@@ -17,7 +17,7 @@ uv run ruff check . && uv run ruff format --check .   # 린트와 포맷 검사
 
 cd ../frontend
 npm ci                                   # 웹 화면 의존성 설치
-npm run typecheck && npm test            # 타입 검사와 단위 테스트
+npm run typecheck && npm test            # 타입 검사와 단위 테스트 (Windows 는 PowerShell 에서)
 npm run build                            # 게이트웨이가 / 로 서빙하는 dist 생성
 ```
 
