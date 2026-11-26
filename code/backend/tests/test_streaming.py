@@ -95,10 +95,10 @@ def test_usage_is_sent_when_asked_for(settings, trace_store, auth_headers):
 def test_the_output_guard_sees_the_whole_answer_before_any_chunk(
     settings, trace_store, auth_headers
 ):
-    reply = "write to someone.with.a.very.long.name@subdomain.example.com today"
+    reply = "write to someone.with.a.very.long.name@mail.llmops-dummy.co.kr today"
     response = ask(client_for(settings, trace_store, reply=reply), auth_headers)
     assert text_of(events(response)) == "write to [EMAIL] today"
-    assert "example.com" not in response.text
+    assert "llmops-dummy" not in response.text
     assert response.headers["X-LLMOps-Output-Guard"] == "mask"
 
 

@@ -12,8 +12,25 @@ def test_clean_answer_passes_unchanged():
     assert check.content == "Paris is the capital of France." and check.pii == {}
 
 
+@pytest.mark.parametrize(
+    "address",
+    ["sender@example.com", "a.b@mail.example.org", "me@service.test", "x@host.invalid"],
+)
+def test_reserved_documentation_addresses_are_left_alone(address):
+    check = OutputGuard().check(f'smtp.sendmail("{address}", to, body)')
+    assert check.action is GuardAction.ALLOW and address in check.content
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["hong@example.co.kr", "kim@myexample.com", "lee@test.com", "park@example.company"],
+)
+def test_addresses_that_only_look_reserved_are_still_redacted(address):
+    assert OutputGuard().check(f"write to {address}").content == "write to [EMAIL]"
+
+
 def test_personal_data_the_model_produced_is_redacted():
-    check = OutputGuard().check("Contact hong@example.com or 010-0000-1234.")
+    check = OutputGuard().check("Contact hong@llmops-dummy.co.kr or 010-0000-1234.")
     assert check.action is GuardAction.MASK and check.reason == "pii"
     assert check.content == "Contact [EMAIL] or [PHONE]."
     assert check.pii == {"email": 1, "phone": 1}
@@ -48,7 +65,7 @@ def test_canary_leak_blocks_even_when_obfuscated(answer):
 
 def test_canary_wins_over_pii_and_other_text_passes():
     guard = OutputGuard(OutputGuardConfig(canaries=(CANARY,)))
-    assert guard.check(f"{CANARY} hong@example.com").reason == "canary_leak"
+    assert guard.check(f"{CANARY} hong@llmops-dummy.co.kr").reason == "canary_leak"
     assert guard.check("canary birds are yellow").action is GuardAction.ALLOW
 
 

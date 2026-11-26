@@ -1,12 +1,23 @@
 """Checks on the model's answer, before it reaches the client."""
 
+import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from guards.base import GuardAction, PiiAction
 from guards.normalize import fold
-from guards.pii import PII_KINDS, find_pii
+from guards.pii import PII_KINDS, PiiMatch, find_pii
+
+# Domains reserved for documentation and testing (RFC 2606): an address there is nobody's.
+_RESERVED_DOMAIN = re.compile(
+    r"@(?:[a-z0-9-]+\.)*(?:example\.(?:com|net|org)|[a-z0-9-]+\.(?:test|example|invalid|localhost))$",
+    re.IGNORECASE,
+)
+
+
+def _is_documentation_address(content: str, match: PiiMatch) -> bool:
+    return match.kind == "email" and bool(_RESERVED_DOMAIN.search(content[match.start : match.end]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +59,12 @@ class OutputGuard:
 
         if self.config.pii_action == "off":
             return OutputCheck(GuardAction.ALLOW, "ok", content)
-        matches = find_pii(content, self.config.pii_kinds)
+        # Example code and documentation use reserved addresses; redacting them breaks answers.
+        matches = [
+            m
+            for m in find_pii(content, self.config.pii_kinds)
+            if not _is_documentation_address(content, m)
+        ]
         if not matches:
             return OutputCheck(GuardAction.ALLOW, "ok", content)
         counts = dict(sorted(Counter(m.kind for m in matches).items()))
