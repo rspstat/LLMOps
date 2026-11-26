@@ -1,5 +1,7 @@
 /** Reading one request's trace (GET /v1/traces/{id}) and putting its stages into words. */
 
+import type { ChatOutcome } from "./types";
+
 export interface TraceStep {
   seq: number;
   stage: string;
@@ -21,6 +23,13 @@ const STAGE_LABEL: Record<string, string> = {
   provider: "모델 호출",
   output_guard: "출력 가드",
 };
+
+/** Failures that still went through the pipeline; the others are refused before anything is recorded. */
+const TRACED_FAILURES = new Set(["input_blocked", "provider_unavailable"]);
+
+export function hasTrace(outcome: ChatOutcome): boolean {
+  return outcome.requestId !== null && (outcome.ok || TRACED_FAILURES.has(outcome.code));
+}
 
 export function stageLabel(stage: string): string {
   return STAGE_LABEL[stage] ?? stage;

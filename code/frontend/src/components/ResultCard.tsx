@@ -5,6 +5,7 @@ import type { ChatFailure, ChatSuccess } from "../types";
 import AnimatedNumber from "./AnimatedNumber";
 import Gauge from "./Gauge";
 import { AlertIcon } from "./Icons";
+import { hasTrace } from "../trace";
 import TracePanel from "./TracePanel";
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
@@ -146,7 +147,7 @@ export default function ResultCard({ apiKey, prompt, outcome, pending }: Props) 
         <div className={outcome.ok ? "result-body" : "result-body failed"}>
           <p className="prompt-echo">{prompt.trim() === "" ? "(공백 입력)" : prompt}</p>
           {outcome.ok ? <Success outcome={outcome} /> : <Failure outcome={outcome} />}
-          {outcome.requestId && apiKey !== "" && (
+          {hasTrace(outcome) && outcome.requestId && apiKey !== "" && (
             <TracePanel apiKey={apiKey} requestId={outcome.requestId} />
           )}
         </div>

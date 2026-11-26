@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeStep, fetchTrace, parseStep, stageLabel, type TraceStep } from "./trace";
+import { describeStep, fetchTrace, hasTrace, parseStep, stageLabel, type TraceStep } from "./trace";
+import type { ChatFailure, ChatSuccess } from "./types";
 
 const EVENT = {
   seq: 1,
@@ -32,6 +33,38 @@ describe("parseStep", () => {
     expect(parseStep(EVENT)).toMatchObject({ stage: "router", decision: "small", latencyMs: 3 });
     expect(parseStep({ seq: 0 })).toBeNull();
     expect(parseStep("nonsense")).toBeNull();
+  });
+});
+
+describe("hasTrace", () => {
+  const failure = (status: number, code: string, requestId: string | null = "r"): ChatFailure => ({
+    ok: false,
+    status,
+    code,
+    requestId,
+    latencyMs: 1,
+    message: "m",
+    param: null,
+  });
+
+  it("offers a trace for answers, guard blocks and model outages", () => {
+    expect(hasTrace({ ok: true, requestId: "r" } as ChatSuccess)).toBe(true);
+    expect(hasTrace(failure(400, "input_blocked"))).toBe(true);
+    expect(hasTrace(failure(502, "provider_unavailable"))).toBe(true);
+  });
+
+  it.each([
+    [401, "invalid_api_key"],
+    [422, "invalid_request"],
+    [429, "rate_limit_exceeded"],
+    [500, "internal_error"],
+  ])("offers none for a %i %s, which records nothing", (status, code) => {
+    expect(hasTrace(failure(status, code))).toBe(false);
+  });
+
+  it("offers none without a request id", () => {
+    expect(hasTrace(failure(0, "network_error", null))).toBe(false);
+    expect(hasTrace({ ok: true, requestId: null } as ChatSuccess)).toBe(false);
   });
 });
 
