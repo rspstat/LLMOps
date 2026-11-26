@@ -51,6 +51,15 @@ def load_ml():
     return torch, transformers
 
 
+def load_classifier(directory: str | Path):
+    """The saved model in `directory`, whichever kind it is; both have `predict(texts)`."""
+    if read_info(directory).base_model.startswith("tfidf"):
+        from classifiers.training import Tfidf
+
+        return Tfidf.load(directory)  # joblib: only load models you trained yourself
+    return TextClassifier(directory)
+
+
 class TextClassifier:
     """Scores texts with a fine-tuned model from a local directory (nothing is downloaded)."""
 

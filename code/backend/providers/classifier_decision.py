@@ -3,7 +3,7 @@
 import asyncio
 from pathlib import Path
 
-from classifiers.model import TextClassifier, read_info
+from classifiers.model import load_classifier, read_info
 from providers.base import ProviderError
 from providers.decision import REQUEST_MARKER, ChoiceDecision, ChoiceQuestion
 
@@ -22,7 +22,7 @@ class ClassifierDecisionProvider:
             raise ValueError(f"{directory} is not a routing classifier")
         self.name = name
         self.model_name = f"classifier:{Path(directory).name}"
-        self._model = model or TextClassifier(directory)
+        self._model = model or load_classifier(directory)
 
     async def decide(self, state: str, question: ChoiceQuestion) -> ChoiceDecision:
         if set(question.criteria) != {"easy", "hard"}:

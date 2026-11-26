@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from typing import Protocol
 
-from classifiers.model import TextClassifier, read_info
+from classifiers.model import load_classifier, read_info
 from guards.injection_rules import get_ruleset
 
 
@@ -42,18 +42,10 @@ class ClassifierDetector:
             raise ValueError(f"{directory} is a {info.task} classifier, not a guard")
         self.name = f"classifier:{Path(directory).name}"
         self.threshold = info.threshold
-        self._model = model or _load(directory, info.base_model)
+        self._model = model or load_classifier(directory)
 
     async def score(self, text: str) -> float:
         return (await asyncio.to_thread(self._model.predict, [text]))[0]
-
-
-def _load(directory: str | Path, base_model: str):
-    if base_model.startswith("tfidf"):
-        from classifiers.training import Tfidf
-
-        return Tfidf.load(directory)
-    return TextClassifier(directory)
 
 
 class CombinedDetector:

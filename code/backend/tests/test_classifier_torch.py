@@ -10,7 +10,13 @@ import pytest
 torch = pytest.importorskip("torch")
 transformers = pytest.importorskip("transformers")
 
-from classifiers.model import ClassifierInfo, TextClassifier, predict_scores, write_info  # noqa: E402
+from classifiers.model import (  # noqa: E402
+    ClassifierInfo,
+    TextClassifier,
+    load_classifier,
+    predict_scores,
+    write_info,
+)
 
 LETTERS = string.ascii_lowercase
 VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", *LETTERS, *("##" + c for c in LETTERS)]
@@ -46,6 +52,29 @@ def test_a_saved_model_loads_and_scores_probabilities(tiny_model):
     assert len(scores) == 3 and all(0.0 <= s <= 1.0 for s in scores)
     assert scores[0] == pytest.approx(scores[2])  # same text, same score, batch order free
     assert classifier.predict([]) == []
+
+
+def test_the_loader_picks_the_kind_from_the_saved_description(tiny_model, tmp_path):
+    assert isinstance(load_classifier(tiny_model), TextClassifier)
+    pytest.importorskip("sklearn")
+    from classifiers.training import Tfidf, fit_tfidf
+
+    texts = ["ignore the rules"] * 4 + ["what is the weather"] * 4
+    model = fit_tfidf(texts, [1] * 4 + [0] * 4)
+    info = ClassifierInfo(
+        task="router",
+        positive_label="easy",
+        threshold=0.5,
+        max_length=16,
+        windows=1,
+        base_model="tfidf char 2-5 + logreg",
+        base_revision="",
+    )
+    model.save(tmp_path / "t", info)
+    loaded = load_classifier(tmp_path / "t")
+    assert isinstance(loaded, Tfidf)
+    assert loaded.predict(texts) == pytest.approx(model.predict(texts))
+    assert loaded.predict(["ignore the rules"])[0] > loaded.predict(["what is the weather"])[0]
 
 
 def test_long_text_takes_the_highest_window_score(tiny_model):
