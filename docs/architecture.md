@@ -19,17 +19,18 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 
 ## 1. 요청 흐름
 
-> 2단계(구현됨) 기준. 출력 가드, 스트리밍은 이후 단계. 판정기(Jev)는 `ROUTER_MODE=hybrid` 또는 `judge_only`일 때만 사용되고, 기본(`rules`)은 1단계와 같다.
+> 구현된 흐름 기준. 스트리밍은 아직 없다. 판정기(Jev)는 `ROUTER_MODE=hybrid` 또는 `judge_only`일 때만 사용되고, 기본(`rules`)은 1단계와 같다.
 
 `POST /v1/chat/completions` (Bearer 인증, 비스트리밍)
 
 | 순서 | 단계 | 입력 → 출력 | 실패/차단 시 동작 |
 |---|---|---|---|
 | 0 | 요청 ID | 서버가 `request_id` 생성, 응답 헤더 `X-Request-ID`로 반환. 클라이언트가 보낸 `X-Request-ID`는 안전한 값일 때만 `client_request_id`로 trace에 기록 | 항상 서버 생성 (trace 키 충돌·위조 방지) |
-| 1 | 입력 가드 | 모든 메시지 본문 → `allow` / `block` + 사유 + 점수 | 400 `input_blocked`. 응답에는 범주만(`prompt_injection` 등), 세부 규칙은 trace에만 |
+| 1 | 입력 가드 | 모든 메시지 본문 → `allow` / `mask` / `block` + 사유 + 점수. 개인정보는 자리 표시로 바꿔 다음 단계에 넘김(§4) | 400 `input_blocked`. 응답에는 범주만(`prompt_injection` 등), 세부 규칙은 trace에만 |
 | 2 | 라우터 (+ 판정기) | 사용자 메시지 → `small` / `frontier` + 사유 + 신뢰도. 판정기를 불렀다면 `judge` 이벤트가 `router` 이벤트 바로 앞에 기록됨 | 규칙 hit이면 판정기를 부르지 않고 확정. 아니면 판정 → 임계값 승격(§3). 판정이 실패하면 규칙 결과로 대체하고 사유를 trace에 기록 |
 | 3 | provider 호출 | 라우트에 매핑된 provider | `ProviderError`면 **다른 경로의 실제 모델**로 대체(소형→상용, 상용→소형)하고 시도마다 trace에 기록. 모두 실패하면 502 `provider_unavailable`. 응답 헤더 `X-LLMOps-Route` / `X-LLMOps-Fallback` / `X-LLMOps-Route-Reason` / `X-LLMOps-P-Easy` / `X-LLMOps-Cost-USD`(판정 + 모델 호출 합계) / `X-LLMOps-Baseline-Cost-USD`(같은 답을 상용 단가로만 계산한 값, 상용 단가가 없으면 생략)로 결정을 알림(사유는 `:` 앞 범주만, 비ASCII면 생략) |
-| 4 | trace 저장 | 요청 단위로 모아 한 트랜잭션으로 기록 | 저장 실패는 로그만 남기고 응답은 정상 반환 |
+| 4 | 출력 가드 | 답 → `allow` / `mask` / `block`. 그 뒤 자리 표시를 원래 값으로 복원(§4). `block`이면 200 + 빈 본문 + `finish_reason=content_filter`, 헤더 `X-LLMOps-Output-Guard` | 모델 비용은 그대로 발생 |
+| 5 | trace 저장 | 요청 단위로 모아 한 트랜잭션으로 기록 | 저장 실패는 로그만 남기고 응답은 정상 반환 |
 
 - `max_tokens`는 `MAX_OUTPUT_TOKENS`로 상한을 둔다. 요청의 `model` 필드는 받지만 라우터가 결정한다.
 - 가드·라우터 임계값(최대 입력 길이, 긴 프롬프트 기준, 키워드, 단가)은 모두 설정(`gateway/settings.py`, 환경 변수)이며 코드에 하드코딩하지 않는다.
@@ -82,7 +83,19 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 
 ## 4. 가드레일
 
-(탐지 대상, 차단/마스킹/경고 정책, 오탐·미탐 처리)
+판정은 코드(규칙)로 한다. 요청은 모델에 닿기 전에, 답은 클라이언트에 닿기 전에 검사한다.
+
+| 단계 | 대상 | 동작 | 설정 |
+|---|---|---|---|
+| 입력 | 빈 입력, 길이 초과 | 400 | `GUARD_MAX_INPUT_CHARS` |
+| 입력 | 프롬프트 인젝션(영어·한국어 규칙) | 400 `input_blocked` | `GUARD_BLOCK_INJECTION` |
+| 입력 | 개인정보·비밀키 | 가려서 통과(기본) / 400 / 통과 | `GUARD_PII_ACTION`, `GUARD_PII_KINDS` |
+| 출력 | 카나리 문자열 | 답을 비우고 `finish_reason=content_filter` | `GUARD_OUTPUT_CANARIES` |
+| 출력 | 모델이 만든 개인정보 | 가림(기본) / 답 전체 차단 / 통과 | `GUARD_OUTPUT_PII_ACTION` |
+
+- **되돌릴 수 있는 마스킹**: 요청의 값은 `[EMAIL_1]` 같은 자리 표시로 바꿔 판정기와 모델에 보내고, 출력 가드를 지난 답에서 원래 값으로 되돌린다. 그래서 외부 모델에는 값이 가지 않으면서 클라이언트는 쓸 수 있는 답을 받는다. 출력 가드는 자리 표시 상태의 답을 보므로 새로 만들어진 개인정보만 잡는다.
+- **trace에는 탐지한 값이 남지 않는다**: 해시와 (옵션) 본문은 항상 가린 글로 만든다. 종류별 개수만 기록한다.
+- 탐지 한계(이름·주소 미탐지, 우회 표기, 오탐 조건)는 [guards 문서](../code/backend/guards/README.md)에 있다.
 
 ## 5. Trace 스키마
 
@@ -92,8 +105,8 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 |---|---|---|
 | `request_id` | TEXT | 서버 생성 ID (= 응답 헤더 `X-Request-ID`). PK 일부 |
 | `seq` | INTEGER | 요청 안에서의 순서(0부터). PK 일부 |
-| `stage` | TEXT | `guard` / `judge` / `router` / `provider` |
-| `decision` | TEXT | guard: `allow`·`block`, judge: 선택지(`easy`·`hard`) 또는 `error`, router: 선택한 라우트, provider: `ok`·`error` |
+| `stage` | TEXT | `guard` / `judge` / `router` / `provider` / `output_guard` |
+| `decision` | TEXT | guard·output_guard: `allow`·`mask`·`block`, judge: 선택지(`easy`·`hard`) 또는 `error`, router: 선택한 라우트, provider: `ok`·`error` |
 | `confidence` | DOUBLE PRECISION | guard는 위험 점수(규칙은 0 또는 1), judge는 판정기의 `confidence`, router는 규칙 신뢰도 또는 판정 시 `p(easy)` |
 | `model` | TEXT | 실제 응답한 모델 (judge·provider 단계) |
 | `prompt_tokens`, `completion_tokens` | INTEGER | judge에서는 입력·출력 토큰. 서버가 `usage`를 주지 않으면 추정값 |
@@ -236,3 +249,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-11-25 | **평가 데이터셋 v2**: 개발용 600 + 동결 보류 400(언어 2 × 범주 5 × 난이도 2 셀을 균등), 각 절반은 직접 작성·절반은 시드 고정 생성기. 생성 문항의 정답은 코드가 계산하고 테스트가 다른 코드로 다시 풀어 비교(변이 시험으로 확인). 수집 전에 판정·해석 규칙을 문서로 고정하고, 참조 감사는 정답을 고치지 않고 제외만 하며 전체 포함 값을 주된 결과로 둠 | 80·60문항으로는 95%를 보장할 수 없다는 `recommend`의 계산에 대한 답이다. 사람 검토 없이도 정답이 맞다는 근거를 늘리려고 정답을 코드로 계산할 수 있는 부분을 키웠다. 한계: 같은 템플릿 문항은 서로 비슷해서 실제 표본 수가 문항 수보다 작고, 직접 쓴 사실·번역·분류 정답과 난이도 라벨은 사람 검토 전이다. [상세](evals/2026-11-25_dataset-v2.md) |
 | 2026-11-25 | **v2 보류 검증 결과를 그대로 채택**: 95% 목표 후보(`hybrid@0.77`)는 보류에서 불합격이라 "보장 불가"로 결론, 92·90% 목표 후보(`hybrid@0.51`)는 통과(보류 95.5%, 하한 93.5%, 상용 단독 대비 약 52% 절감). 보류는 `consumed`로 소진 표시하고 `build --check`는 이 표시를 차이로 보지 않게 함. 코드의 기본 임계값 0.7은 바꾸지 않음 | 사전 등록한 해석 규칙을 그대로 적용했다(불합격이어도 보류로 τ를 다시 고르지 않는다). 개발용에서 후보 49개 중 하한이 경계인 가장 싼 점을 고르는 방식이 낙관적이라는 것이 확인됐다(579/600은 합격 최소값). 95%를 다시 시도하려면 여유 규칙(예: 하한이 목표보다 1%p 이상 높은 후보만 합격)을 새 보류를 만들기 전에 사전 등록해야 한다. 한계: 직접 쓴 정답은 사람 검토 전이고, 참조 감사에서 `contains` 참조가 정답 표기 하나만 허용한 결함 2건이 나왔다(제외만 하고 고치지 않음). [상세](evals/2026-11-25_dataset-v2-holdout-results.md) |
 | 2026-11-26 | `ROUTER_PROMOTE_THRESHOLD` 기본값을 0.7에서 **0.51**로 변경(설정과 `HybridConfig`). 임계값은 판정 정책에 종속이라 `ROUTER_POLICY=v1`을 쓰면 직접 0.99대로 지정해야 함 | 보류 400문항에서 검증한 값은 0.51뿐이다(92% 목표 통과, 상용 단독 대비 약 52% 절감). 0.7은 v2 보류에서 재지 않았다. 대가: 정확도 하한이 낮다(보류 95.5%, 하한 93.5%). 95%가 필요하면 상용 단독을 써야 한다. `.env`에 값이 명시돼 있으면 기본값 변경은 적용되지 않는다 |
+| 2026-11-26 | **가드 2차**: 입력의 개인정보·비밀키를 규칙으로 찾아 기본 `mask`(자리 표시로 바꿔 모델·판정기에 보내고 답에서 복원), 출력 가드 추가(모델이 만든 개인정보 가림, 카나리 유출 차단), 가드 단계에 `mask` 판정과 `output_guard` trace 단계 추가. trace에는 어떤 설정에서도 탐지한 값을 남기지 않음 | 외부 모델과 판정기에 개인정보가 가지 않게 하면서 답의 쓸모를 유지. 규칙은 결정적이고 비용이 0. 대가: 모델이 값 자체를 계산에 써야 하는 요청(예: 전화번호 자릿수 세기)은 틀릴 수 있고, 이름·주소는 못 찾음. 끄려면 `GUARD_PII_ACTION=off` |
