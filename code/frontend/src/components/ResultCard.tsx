@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { CHAT_MAX_TOKENS } from "../api";
 import { useTypewriter } from "../hooks/useTypewriter";
 import { describeReason, formatCost, formatLatency, formatSaved, ROUTE_LABEL } from "../format";
 import type { ChatFailure, ChatSuccess } from "../types";
 import AnimatedNumber from "./AnimatedNumber";
 import Gauge from "./Gauge";
 import { AlertIcon } from "./Icons";
+import Markdown from "./Markdown";
 import { hasTrace } from "../trace";
 import TracePanel from "./TracePanel";
 
@@ -30,14 +32,11 @@ function Skeleton() {
 
 function Answer({ text }: { text: string }) {
   const { shown, done } = useTypewriter(text);
+  // `aria-busy` makes a screen reader wait for the finished answer instead of every keystroke.
   return (
-    <p className="answer">
-      <span className="sr-only">{text}</span>
-      <span aria-hidden="true">
-        {shown}
-        {!done && <span className="caret" />}
-      </span>
-    </p>
+    <div className="answer rich" aria-busy={!done}>
+      <Markdown text={done ? text : shown} typing={!done} />
+    </div>
   );
 }
 
@@ -51,6 +50,9 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
         <p className="answer muted">(빈 답변)</p>
       ) : (
         <Answer text={outcome.content} />
+      )}
+      {outcome.truncated && (
+        <p className="truncated">답이 길이 제한({CHAT_MAX_TOKENS} 토큰)에서 잘렸습니다.</p>
       )}
       <div className="badges">
         {info.route && (
@@ -133,7 +135,8 @@ interface Props {
   pending: boolean;
 }
 
-/** Everything is rendered as text: model output and error messages are untrusted. Give this
+/** Model output and error messages are untrusted: answers go through `Markdown` (no HTML, no
+ *  images), everything else is plain text. Give this
  *  component a new `key` per request so the typing and counting restart. */
 export default function ResultCard({ apiKey, prompt, outcome, pending }: Props) {
   return (

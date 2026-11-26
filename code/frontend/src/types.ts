@@ -22,6 +22,7 @@ interface OutcomeBase {
 export interface ChatSuccess extends OutcomeBase {
   ok: true;
   content: string;
+  truncated: boolean; // the answer stopped at the token limit
   model: string;
   promptTokens: number;
   completionTokens: number;

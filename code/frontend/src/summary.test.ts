@@ -18,6 +18,7 @@ function answered(
     ok: true,
     ...BASE,
     content: "x",
+    truncated: false,
     model: "m",
     promptTokens,
     completionTokens,

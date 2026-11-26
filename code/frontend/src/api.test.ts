@@ -97,7 +97,7 @@ describe("sendChat", () => {
     expect(headers.Authorization).toBe("Bearer secret-key");
     expect(JSON.parse(calls[0].init.body as string)).toEqual({
       messages: [{ role: "user", content: "capital of France?" }],
-      max_tokens: 64,
+      max_tokens: 512,
     });
     expect(outcome).toMatchObject({
       ok: true,
@@ -169,6 +169,22 @@ describe("sendChat", () => {
     const outcome = await sendChat("k", "x", { fetchImpl: impl });
 
     expect(outcome).toMatchObject({ ok: false, status: 500, code: "http_error", message: "HTTP 500" });
+  });
+
+  it.each([
+    ["length", true],
+    ["stop", false],
+    ["content_filter", false],
+  ])("says whether the answer stopped at the token limit (%s)", async (reason, truncated) => {
+    const body = {
+      ...OK_BODY,
+      choices: [{ index: 0, message: { role: "assistant", content: "x" }, finish_reason: reason }],
+    };
+    const { impl } = fakeFetch(new Response(JSON.stringify(body), { status: 200 }));
+
+    const outcome = await sendChat("k", "x", { fetchImpl: impl });
+
+    expect(outcome.ok && outcome.truncated).toBe(truncated);
   });
 
   it("rejects a 200 response that has no answer", async () => {

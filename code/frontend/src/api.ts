@@ -1,7 +1,8 @@
 import type { ChatOutcome, GuardAction, Route, RouteInfo } from "./types";
 
 const CHAT_URL = "/v1/chat/completions";
-const CHAT_MAX_TOKENS = 64; // keeps every request sent from the page cheap
+// Bounds what one request from the page can cost, while leaving room for a formatted answer.
+export const CHAT_MAX_TOKENS = 512;
 
 export interface SendOptions {
   fetchImpl?: typeof fetch;
@@ -109,6 +110,7 @@ export async function sendChat(
     ok: true,
     ...base,
     content: message.content,
+    truncated: isRecord(choice) && choice.finish_reason === "length",
     model: typeof body.model === "string" ? body.model : "?",
     promptTokens: typeof usage?.prompt_tokens === "number" ? usage.prompt_tokens : 0,
     completionTokens: typeof usage?.completion_tokens === "number" ? usage.completion_tokens : 0,

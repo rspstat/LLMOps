@@ -700,12 +700,147 @@ button.chip:not(:disabled):active {
   color: var(--danger);
 }
 
-.error-message {
-  margin: -6px 0 14px;
-  overflow-wrap: anywhere;
+/* a model's answer: reading text, formatted from Markdown */
+.answer.rich {
+  font-size: 1.05rem;
+  font-weight: 450;
+  line-height: 1.65;
+  white-space: normal;
+  word-break: keep-all; /* do not split Korean words; very long strings still wrap */
 }
 
-.caret {
+.markdown > * + * {
+  margin-top: 0.75em;
+}
+
+.markdown p {
+  white-space: pre-line; /* chat answers rely on single line breaks */
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 1em 0 0;
+  color: var(--text);
+  font-size: 1.05em;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.markdown h1 {
+  font-size: 1.3em;
+}
+
+.markdown h2 {
+  font-size: 1.18em;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown strong {
+  font-weight: 750;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.4em;
+  margin-bottom: 0;
+}
+
+.markdown li + li {
+  margin-top: 0.25em;
+}
+
+.markdown a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+
+.markdown pre {
+  margin-bottom: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  line-height: 1.5;
+}
+
+.markdown pre code {
+  font-size: 0.84rem;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+.markdown :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.markdown blockquote {
+  margin-inline: 0;
+  margin-bottom: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+}
+
+.markdown input[type="checkbox"] {
+  width: auto;
+  margin-right: 0.4em;
+  padding: 0;
+}
+
+.md-image {
+  color: var(--muted);
+}
+
+/* tables in an answer are plain tables, unlike the history table whose rows can be selected */
+.markdown th,
+.markdown td {
+  border: 1px solid var(--border);
+  color: inherit;
+  font-size: 0.92em;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: normal; /* a narrow screen scrolls the table instead of cutting words */
+}
+
+.markdown th code,
+.markdown td code {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.markdown th {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.markdown tbody tr,
+.markdown tbody tr:hover {
+  cursor: default;
+  background: none;
+  animation: none;
+}
+
+/* the caret sits at the end of whatever is being typed */
+.markdown.typing > :last-child::after {
+  content: "";
   display: inline-block;
   width: 2px;
   height: 1.05em;
@@ -713,6 +848,17 @@ button.chip:not(:disabled):active {
   background: var(--accent);
   vertical-align: text-bottom;
   animation: blink 0.9s steps(1) infinite;
+}
+
+.truncated {
+  margin: -4px 0 14px;
+  color: var(--warn);
+  font-size: 0.88rem;
+}
+
+.error-message {
+  margin: -6px 0 14px;
+  overflow-wrap: anywhere;
 }
 
 .badges {

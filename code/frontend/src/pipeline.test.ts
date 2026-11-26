@@ -10,6 +10,7 @@ function answered(overrides: Partial<ChatSuccess["info"]> = {}, model = "qwen3.7
     status: 200,
     ...BASE,
     content: "x",
+    truncated: false,
     model,
     promptTokens: 1,
     completionTokens: 1,
