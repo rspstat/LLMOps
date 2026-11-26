@@ -52,7 +52,7 @@ export default function App() {
                 <span className="gradient-text">LLMOps Gateway</span>
               </h1>
               <p className="muted">
-                질문 하나가 입력 가드 → 라우팅 → 모델 호출을 거치는 과정을 보여 줍니다. 경로·사유·p(easy)·
+                질문 하나가 입력 가드 → 라우팅 → 모델 호출 → 출력 가드를 거치는 과정을 보여 줍니다. 경로·사유·p(easy)·
                 비용은 응답 헤더(<code>X-LLMOps-*</code>)에서 읽습니다.
               </p>
             </div>

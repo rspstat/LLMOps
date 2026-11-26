@@ -748,6 +748,11 @@ button.chip:not(:disabled):active {
   color: var(--warn);
 }
 
+.badge.masked {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
 dl {
   margin: 0;
 }

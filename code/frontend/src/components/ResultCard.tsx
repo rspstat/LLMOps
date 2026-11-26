@@ -60,7 +60,7 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
           </span>
         )}
         {info.piiMasked > 0 && (
-          <span className="badge">개인정보 {info.piiMasked}개를 가리고 보냄 (답에서 복원)</span>
+          <span className="badge masked">개인정보 {info.piiMasked}개를 가리고 보냄 (답에서 복원)</span>
         )}
         {info.outputGuard === "mask" && (
           <span className="badge warn">
