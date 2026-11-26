@@ -1004,6 +1004,30 @@ dd {
   overflow-x: auto;
 }
 
+.trace {
+  margin-top: 14px;
+}
+
+.trace th[scope="row"] {
+  color: inherit;
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* unlike the history table, these rows cannot be selected */
+.trace tbody tr,
+.trace tbody tr:hover {
+  cursor: default;
+  background: none;
+}
+
+/* the facts column wraps; the rest of the table stays on one line */
+.trace td:nth-child(3) {
+  white-space: normal;
+  min-width: 14rem;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

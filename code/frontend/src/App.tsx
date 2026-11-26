@@ -76,6 +76,7 @@ export default function App() {
             <Pipeline outcome={selected?.outcome ?? null} pending={pending} />
             <ResultCard
               key={selectedId ?? "none"}
+              apiKey={apiKey}
               prompt={selected?.prompt ?? null}
               outcome={selected?.outcome ?? null}
               pending={pending}

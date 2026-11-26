@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { describeStep, fetchTrace, parseStep, stageLabel, type TraceStep } from "./trace";
+
+const EVENT = {
+  seq: 1,
+  stage: "router",
+  decision: "small",
+  model: null,
+  prompt_tokens: null,
+  completion_tokens: null,
+  cost_usd: null,
+  latency_ms: 3,
+  detail: { reason: "judge_easy", p_easy: 0.868 },
+};
+
+function step(overrides: Partial<TraceStep> = {}): TraceStep {
+  return { ...(parseStep(EVENT) as TraceStep), ...overrides };
+}
+
+function answering(response: Response | Error) {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const impl = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    if (response instanceof Error) throw response;
+    return response;
+  }) as unknown as typeof fetch;
+  return { impl, calls };
+}
+
+describe("parseStep", () => {
+  it("reads the gateway's field names and rejects rows without a stage", () => {
+    expect(parseStep(EVENT)).toMatchObject({ stage: "router", decision: "small", latencyMs: 3 });
+    expect(parseStep({ seq: 0 })).toBeNull();
+    expect(parseStep("nonsense")).toBeNull();
+  });
+});
+
+describe("describeStep", () => {
+  it("names the reason and the probability", () => {
+    expect(describeStep(step())).toBe("judge_easy · p(easy) 0.87");
+  });
+
+  it("summarises hidden values, the model, tokens and a failover", () => {
+    const text = describeStep(
+      step({
+        model: "mock-small",
+        promptTokens: 8,
+        completionTokens: 11,
+        detail: { reason: "ok", pii: { email: 1 }, fallback: true },
+      }),
+    );
+
+    expect(text).toBe("개인정보 email 1 · mock-small · 토큰 8+11 · 대체 응답");
+  });
+
+  it("shows a dash when there is nothing to add", () => {
+    expect(describeStep(step({ detail: { reason: "ok" } }))).toBe("-");
+  });
+
+  it("labels the known stages and passes unknown ones through", () => {
+    expect(stageLabel("output_guard")).toBe("출력 가드");
+    expect(stageLabel("later_stage")).toBe("later_stage");
+  });
+});
+
+describe("fetchTrace", () => {
+  it("asks for the request with the key and returns its stages", async () => {
+    const { impl, calls } = answering(
+      new Response(JSON.stringify({ request_id: "a b", events: [EVENT, { bad: 1 }] }), { status: 200 }),
+    );
+
+    const result = await fetchTrace("k", "a b", impl);
+
+    expect(calls[0].url).toBe("/v1/traces/a%20b");
+    expect(calls[0].init.headers).toEqual({ Authorization: "Bearer k" });
+    expect(result.ok && result.steps.map((s) => s.stage)).toEqual(["router"]);
+  });
+
+  it.each([
+    [404, "{}", "이 키로 볼 수 있는 기록이 없습니다."],
+    [500, "{}", "기록을 가져오지 못했습니다 (HTTP 500)."],
+    [200, "not json", "기록 응답을 해석하지 못했습니다."],
+    [200, "{}", "기록 응답을 해석하지 못했습니다."],
+  ])("turns HTTP %i with %s into a message", async (status, body, message) => {
+    const { impl } = answering(new Response(body, { status }));
+    expect(await fetchTrace("k", "r", impl)).toEqual({ ok: false, message });
+  });
+
+  it("turns a lost connection into a message", async () => {
+    const { impl } = answering(new TypeError("Failed to fetch"));
+    expect(await fetchTrace("k", "r", impl)).toEqual({
+      ok: false,
+      message: "게이트웨이에 연결하지 못했습니다.",
+    });
+  });
+});

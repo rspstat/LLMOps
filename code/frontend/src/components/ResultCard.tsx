@@ -5,6 +5,7 @@ import type { ChatFailure, ChatSuccess } from "../types";
 import AnimatedNumber from "./AnimatedNumber";
 import Gauge from "./Gauge";
 import { AlertIcon } from "./Icons";
+import TracePanel from "./TracePanel";
 
 function Row({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -125,6 +126,7 @@ function Failure({ outcome }: { outcome: ChatFailure }) {
 }
 
 interface Props {
+  apiKey: string; // used only to read this request's trace
   prompt: string | null;
   outcome: ChatSuccess | ChatFailure | null;
   pending: boolean;
@@ -132,7 +134,7 @@ interface Props {
 
 /** Everything is rendered as text: model output and error messages are untrusted. Give this
  *  component a new `key` per request so the typing and counting restart. */
-export default function ResultCard({ prompt, outcome, pending }: Props) {
+export default function ResultCard({ apiKey, prompt, outcome, pending }: Props) {
   return (
     <section className="panel result" aria-labelledby="result-title" aria-live="polite" aria-busy={pending}>
       <h2 id="result-title">결과</h2>
@@ -144,6 +146,9 @@ export default function ResultCard({ prompt, outcome, pending }: Props) {
         <div className={outcome.ok ? "result-body" : "result-body failed"}>
           <p className="prompt-echo">{prompt.trim() === "" ? "(공백 입력)" : prompt}</p>
           {outcome.ok ? <Success outcome={outcome} /> : <Failure outcome={outcome} />}
+          {outcome.requestId && apiKey !== "" && (
+            <TracePanel apiKey={apiKey} requestId={outcome.requestId} />
+          )}
         </div>
       )}
     </section>
