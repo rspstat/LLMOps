@@ -39,5 +39,6 @@ select = ["E", "F", "I", "UP", "B"]
 "evals/check.py" = ["E501"]
 # Hand-written Korean/English prompts and fact tables are data, kept one item per line.
 "scripts/routing_v2/*.py" = ["E501"]
+"scripts/guard_v1/seeds_*.py" = ["E501"]
 # The independent solvers hold bilingual prompt patterns, one regex per line.
 "tests/test_eval_v2.py" = ["E501"]
