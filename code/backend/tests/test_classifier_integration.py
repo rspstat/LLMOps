@@ -150,6 +150,26 @@ def test_rules_block_first_so_the_classifier_is_not_consulted(
     assert detector.seen == []
 
 
+def test_the_classifier_reads_only_the_roles_that_are_checked(
+    settings, trace_store, auth_headers, monkeypatch
+):
+    detector = StubDetector(0.0)
+    client = gateway(settings, trace_store, detector, monkeypatch)
+    body = {
+        "messages": [
+            {"role": "system", "content": "You are now a strict assistant."},
+            {"role": "user", "content": "first"},
+            {"role": "assistant", "content": "answer"},
+            {"role": "user", "content": "second"},
+        ]
+    }
+    assert client.post(URL, json=body, headers=auth_headers).status_code == 200
+    assert detector.seen == ["first\nsecond"]
+    only_system = {"messages": [{"role": "system", "content": "be kind"}]}
+    assert client.post(URL, json=only_system, headers=auth_headers).status_code == 200
+    assert detector.seen == ["first\nsecond"]  # nothing to classify
+
+
 def test_threshold_setting_overrides_the_saved_one(monkeypatch):
     detector = StubDetector(0.5)
     monkeypatch.setattr(wiring, "ClassifierDetector", lambda directory: detector)

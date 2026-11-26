@@ -115,11 +115,12 @@ class Pipeline:
         all_text = "\n".join(m.content for m in messages)
 
         start = time.perf_counter()
-        guard = self._guard.check(all_text)
-        classifier: dict = {}
-        if not guard.blocked and self._detector is not None:
-            guard, classifier = await self._classify(guard, all_text)
         config = self._guard.config
+        suspect = "\n".join(m.content for m in messages if m.role in config.injection_roles)
+        guard = self._guard.check(all_text, injection_text=suspect)
+        classifier: dict = {}
+        if not guard.blocked and self._detector is not None and suspect.strip():
+            guard, classifier = await self._classify(guard, suspect)
         masker = None
         if not guard.blocked and config.pii_action == "mask":
             masker = Masker([m.content for m in messages], config.pii_kinds)

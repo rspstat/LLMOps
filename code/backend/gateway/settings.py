@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # Input guard
     guard_max_input_chars: int = 8000
     guard_block_injection: bool = True
+    # Whose messages the injection rules and classifier read (guards/input_guard.py). Length and
+    # personal-data checks always cover every message.
+    guard_injection_roles: tuple[Literal["system", "user", "assistant"], ...] = ("user",)
     # Version of the injection rules (guards/injection_rules.py). v2 became the default after
     # the holdout measurement in docs/evals/2026-11-26_guard-v1.md.
     guard_injection_rules: Literal["v1", "v2"] = "v2"
