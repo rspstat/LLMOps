@@ -1,11 +1,12 @@
 import time
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from gateway.auth import require_api_key
 from gateway.pipeline import Blocked, Completed, ProviderUnavailableError
 from gateway.schemas import ChatCompletionRequest, error_body
+from gateway.streaming import sse_events
 from gateway.trace import TraceRecorder, flush_trace
 from providers.base import ChatMessage
 
@@ -56,15 +57,8 @@ async def healthz() -> dict[str, str]:
 
 
 @router.post("/v1/chat/completions", dependencies=[Depends(require_api_key)])
-async def chat_completions(body: ChatCompletionRequest, request: Request) -> JSONResponse:
-    if body.stream:
-        return JSONResponse(
-            error_body(
-                "Streaming is not supported yet", "invalid_request_error", "stream_unsupported"
-            ),
-            status_code=400,
-        )
-
+async def chat_completions(body: ChatCompletionRequest, request: Request) -> Response:
+    """Errors (blocked input, no model available) are JSON whether or not a stream was asked."""
     request_id: str = request.state.request_id
     recorder = TraceRecorder(request_id)
     messages = [ChatMessage(m.role, m.content) for m in body.messages]
@@ -97,12 +91,33 @@ async def chat_completions(body: ChatCompletionRequest, request: Request) -> JSO
         )
 
     response = outcome.response
+    response_id, created = f"chatcmpl-{request_id}", int(time.time())
+    headers = _route_headers(outcome, recorder)
+    usage = {
+        "prompt_tokens": response.prompt_tokens,
+        "completion_tokens": response.completion_tokens,
+        "total_tokens": response.prompt_tokens + response.completion_tokens,
+    }
+    if body.stream:
+        include_usage = body.stream_options is not None and body.stream_options.include_usage
+        return StreamingResponse(
+            sse_events(
+                response_id=response_id,
+                created=created,
+                model=response.model,
+                content=response.content,
+                finish_reason=response.finish_reason,
+                usage=usage if include_usage else None,
+            ),
+            media_type="text/event-stream",
+            headers={**headers, "Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
     return JSONResponse(
-        headers=_route_headers(outcome, recorder),
+        headers=headers,
         content={
-            "id": f"chatcmpl-{request_id}",
+            "id": response_id,
             "object": "chat.completion",
-            "created": int(time.time()),
+            "created": created,
             "model": response.model,
             "choices": [
                 {
@@ -111,10 +126,6 @@ async def chat_completions(body: ChatCompletionRequest, request: Request) -> JSO
                     "finish_reason": response.finish_reason,
                 }
             ],
-            "usage": {
-                "prompt_tokens": response.prompt_tokens,
-                "completion_tokens": response.completion_tokens,
-                "total_tokens": response.prompt_tokens + response.completion_tokens,
-            },
+            "usage": usage,
         },
     )

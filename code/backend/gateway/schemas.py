@@ -8,6 +8,10 @@ class ChatMessageIn(BaseModel):
     content: str
 
 
+class StreamOptions(BaseModel):
+    include_usage: bool = False
+
+
 class ChatCompletionRequest(BaseModel):
     """Subset of the OpenAI chat-completions request. `model` is accepted but the router decides."""
 
@@ -16,6 +20,7 @@ class ChatCompletionRequest(BaseModel):
     max_tokens: int | None = Field(default=None, ge=1)
     temperature: float | None = Field(default=None, ge=0, le=2)
     stream: bool = False
+    stream_options: StreamOptions | None = None
 
 
 def error_body(message: str, error_type: str, code: str, param: str | None = None) -> dict:

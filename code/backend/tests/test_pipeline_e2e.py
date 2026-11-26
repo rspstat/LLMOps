@@ -272,13 +272,6 @@ def test_rejects_malformed_requests(settings, trace_store, auth_headers):
     assert client.post(URL, json=bad_role, headers=auth_headers).status_code == 422
 
 
-def test_streaming_is_rejected_for_now(settings, trace_store, auth_headers):
-    client = make_client(settings, trace_store)
-    response = client.post(URL, json=chat("hi", stream=True), headers=auth_headers)
-    assert response.status_code == 400
-    assert response.json()["error"]["code"] == "stream_unsupported"
-
-
 def test_max_tokens_is_capped_by_gateway_setting(settings, trace_store, auth_headers):
     client = make_client(settings, trace_store, max_output_tokens=3)
     response = client.post(URL, json=chat("x" * 200, max_tokens=100_000), headers=auth_headers)
