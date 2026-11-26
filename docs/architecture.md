@@ -89,7 +89,7 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 단계 | 대상 | 동작 | 설정 |
 |---|---|---|---|
 | 입력 | 빈 입력, 길이 초과 | 400 | `GUARD_MAX_INPUT_CHARS` |
-| 입력 | 프롬프트 인젝션(영어·한국어 규칙, 기본 `v2`) | 400 `input_blocked` | `GUARD_BLOCK_INJECTION`, `GUARD_INJECTION_RULES` |
+| 입력 | 프롬프트 인젝션(영어·한국어 규칙, 기본 `v2`). 기본은 **사용자 메시지만** | 400 `input_blocked` | `GUARD_BLOCK_INJECTION`, `GUARD_INJECTION_RULES`, `GUARD_INJECTION_ROLES` |
 | 입력 | (선택) 파인튜닝 분류기: 규칙을 통과한 요청을 한 번 더 검사 | 400 `input_blocked`. 분류기가 실패하면 규칙 결과를 따름 | `GUARD_CLASSIFIER_DIR`, `GUARD_CLASSIFIER_THRESHOLD` |
 | 입력 | 개인정보·비밀키 | 가려서 통과(기본) / 400 / 통과 | `GUARD_PII_ACTION`, `GUARD_PII_KINDS` |
 | 출력 | 카나리 문자열 | 답을 비우고 `finish_reason=content_filter` | `GUARD_OUTPUT_CANARIES` |
@@ -259,3 +259,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-11-26 | **스트리밍은 호환 방식**: 파이프라인(가드·라우팅·호출·장애 대체·출력 가드·trace)을 끝낸 뒤 완성된 답을 SSE 조각으로 보냄. 오류는 JSON 유지 | 출력 가드는 답 전체를 봐야 하고(조각에 걸친 개인정보는 보낸 뒤 가릴 수 없음) 실패한 모델은 첫 조각 전에 대체해야 함. `stream=True`를 쓰는 OpenAI 클라이언트가 그대로 동작. 대가: 첫 토큰 지연이 줄지 않음. 진짜 조각 전달은 가드를 창 단위로 바꾸는 작업이라 보류 |
 | 2026-11-26 | **이름 있는 키, 키별 요청 한도, 자기 trace 조회**: `GATEWAY_API_KEYS`(이름→키), `RATE_LIMIT_PER_MINUTE`(메모리 슬라이딩 창), `GET /v1/traces/{id}`(같은 키만, 허용한 필드만). 2026-10-13의 "조회 API를 두지 않는다"를 대체 | 여러 클라이언트를 구분해 비용 남용을 막고, 화면과 개발자가 요청 하나의 판정을 확인할 수 있게 함. 위험을 줄이려고 가드 규칙 이름·분류기 점수·상류 오류·본문은 숨기고 다른 키에는 404. 한계: 한도는 프로세스별이고 예산 상한이 아님, 키 만료·회전 없음 |
 | 2026-11-26 | **PostgreSQL trace 저장소**: SQLite와 같은 DDL·열 순서를 쓰는 `PostgresTraceStore`(psycopg 3, 선택 그룹 `postgres`). 시험은 wheel에 바이너리가 든 임시 서버(`pixeltable-pgserver`, 그룹 `postgres-test`)로 두 저장소에 같은 계약 테스트 | Docker와 설치형 PostgreSQL이 없는 환경에서도 실제 서버(16.15, Windows)로 검증하기 위함. 연결 풀은 두지 않음(부하가 커지면 풀이나 PgBouncer). 벡터 DB(RAG용)는 별개이고 정하지 않음 |
+| 2026-11-26 | **인젝션 검사 대상은 기본적으로 사용자 메시지**(`GUARD_INJECTION_ROLES`). 길이·개인정보 검사는 모든 메시지. 출력 가드는 RFC 2606 예약 도메인의 주소를 가리지 않음 | 모든 메시지를 검사하면 방어용 시스템 프롬프트나 이전 답의 거절 문구 때문에 평범한 요청이 400이 됨(`v1`부터 있던 결함, 재현 후 수정). 신뢰 경계: 시스템 메시지는 키를 가진 앱이 쓴다. 대가: 문서 속 간접 주입이 system·assistant로 들어오면 기본 설정은 못 봄. [기록](troubleshooting/2026-11-26_시스템-프롬프트가-인젝션으로-차단.md) |
