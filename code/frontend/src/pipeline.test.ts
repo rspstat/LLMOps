@@ -13,7 +13,17 @@ function answered(overrides: Partial<ChatSuccess["info"]> = {}, model = "qwen3.7
     model,
     promptTokens: 1,
     completionTokens: 1,
-    info: { route: "small", reason: "judge_easy", pEasy: 1, fallback: false, costUsd: 0.1, baselineUsd: null, ...overrides },
+    info: {
+      route: "small",
+      reason: "judge_easy",
+      pEasy: 1,
+      fallback: false,
+      costUsd: 0.1,
+      baselineUsd: null,
+      piiMasked: 0,
+      outputGuard: "allow",
+      ...overrides,
+    },
   };
 }
 
@@ -24,11 +34,11 @@ function failed(status: number, code: string): ChatFailure {
 const statuses = (view: ReturnType<typeof describePipeline>) => view.nodes.map((n) => n.status);
 
 describe("describePipeline", () => {
-  it("shows four idle stages before anything was sent", () => {
+  it("shows five idle stages before anything was sent", () => {
     const view = describePipeline(null, false);
 
-    expect(view.nodes.map((n) => n.id)).toEqual(["guard", "router", "model", "response"]);
-    expect(statuses(view)).toEqual(["idle", "idle", "idle", "idle"]);
+    expect(view.nodes.map((n) => n.id)).toEqual(["guard", "router", "model", "output", "response"]);
+    expect(statuses(view)).toEqual(["idle", "idle", "idle", "idle", "idle"]);
     expect(view.flowing).toBe(false);
     expect(view.notice).toBeNull();
   });
@@ -37,23 +47,24 @@ describe("describePipeline", () => {
     const view = describePipeline(answered(), true);
 
     expect(view.flowing).toBe(true);
-    expect(statuses(view)).toEqual(["idle", "idle", "idle", "idle"]);
+    expect(statuses(view)).toEqual(["idle", "idle", "idle", "idle", "idle"]);
   });
 
   it("marks every stage ok and names the route, the model and the latency", () => {
     const view = describePipeline(answered({ route: "frontier" }, "qwen3.8-max"), false);
 
-    expect(statuses(view)).toEqual(["ok", "ok", "ok", "ok"]);
+    expect(statuses(view)).toEqual(["ok", "ok", "ok", "ok", "ok"]);
     expect(view.nodes[1]).toMatchObject({ caption: "상용 모델", route: "frontier" });
     expect(view.nodes[2]).toMatchObject({ caption: "qwen3.8-max", route: "frontier" });
-    expect(view.nodes[3].caption).toBe("420 ms");
+    expect(view.nodes[3].caption).toBe("통과");
+    expect(view.nodes[4].caption).toBe("420 ms");
     expect(view.detour).toBe(false);
   });
 
   it("flags the model stage and the detour when another model answered", () => {
     const view = describePipeline(answered({ fallback: true }, "qwen3.8-max"), false);
 
-    expect(statuses(view)).toEqual(["ok", "ok", "warn", "ok"]);
+    expect(statuses(view)).toEqual(["ok", "ok", "warn", "ok", "ok"]);
     expect(view.nodes[1].route).toBe("small"); // what the router chose
     expect(view.nodes[2].caption).toBe("qwen3.8-max"); // who actually answered
     expect(view.detour).toBe(true);
@@ -66,10 +77,26 @@ describe("describePipeline", () => {
     expect(view.nodes[1].route).toBeUndefined();
   });
 
+  it("says how many values the input guard hid", () => {
+    const view = describePipeline(answered({ piiMasked: 2 }), false);
+
+    expect(view.nodes[0]).toMatchObject({ status: "ok", caption: "2개 가림" });
+  });
+
+  it.each([
+    ["mask", "warn", "일부 가림"],
+    ["block", "error", "답 차단"],
+    [null, "skipped", "꺼짐"],
+  ] as const)("shows the output guard verdict %s", (outputGuard, status, caption) => {
+    const view = describePipeline(answered({ outputGuard }), false);
+
+    expect(view.nodes[3]).toMatchObject({ id: "output", status, caption });
+  });
+
   it("stops at the guard for a blocked input", () => {
     const view = describePipeline(failed(400, "input_blocked"), false);
 
-    expect(statuses(view)).toEqual(["error", "skipped", "skipped", "skipped"]);
+    expect(statuses(view)).toEqual(["error", "skipped", "skipped", "skipped", "skipped"]);
     expect(view.nodes[0].caption).toBe("차단");
     expect(view.notice).toBeNull();
   });
@@ -77,7 +104,7 @@ describe("describePipeline", () => {
   it("fails at the model when every provider failed", () => {
     const view = describePipeline(failed(502, "provider_unavailable"), false);
 
-    expect(statuses(view)).toEqual(["ok", "ok", "error", "skipped"]);
+    expect(statuses(view)).toEqual(["ok", "ok", "error", "skipped", "skipped"]);
   });
 
   it.each([
@@ -87,7 +114,7 @@ describe("describePipeline", () => {
   ])("says a %i %s was refused at the door and skips every stage", (status, code) => {
     const view = describePipeline(failed(status, code), false);
 
-    expect(statuses(view)).toEqual(["skipped", "skipped", "skipped", "skipped"]);
+    expect(statuses(view)).toEqual(["skipped", "skipped", "skipped", "skipped", "skipped"]);
     expect(view.notice).toContain("입구에서 거절");
     expect(view.notice).toContain(code);
   });
@@ -95,7 +122,7 @@ describe("describePipeline", () => {
   it("reports a lost connection differently from a refusal", () => {
     const view = describePipeline(failed(0, "network_error"), false);
 
-    expect(statuses(view)).toEqual(["skipped", "skipped", "skipped", "skipped"]);
+    expect(statuses(view)).toEqual(["skipped", "skipped", "skipped", "skipped", "skipped"]);
     expect(view.notice).toContain("연결하지 못했습니다");
   });
 

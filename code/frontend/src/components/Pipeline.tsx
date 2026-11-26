@@ -7,6 +7,7 @@ const ICONS: Record<NodeId, ReactNode> = {
   guard: <ShieldIcon />,
   router: <RouteIcon />,
   model: <ChipIcon />,
+  output: <ShieldIcon />,
   response: <ReplyIcon />,
 };
 
@@ -21,7 +22,7 @@ interface Props {
   pending: boolean;
 }
 
-/** The four stages a request passes. While waiting, light runs along the line; afterwards the
+/** The five stages a request passes. While waiting, light runs along the line; afterwards the
  *  stages show what actually happened (passed, blocked, answered by another model...). */
 export default function Pipeline({ outcome, pending }: Props) {
   const view = describePipeline(outcome, pending);

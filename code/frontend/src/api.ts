@@ -1,4 +1,4 @@
-import type { ChatOutcome, Route, RouteInfo } from "./types";
+import type { ChatOutcome, GuardAction, Route, RouteInfo } from "./types";
 
 const CHAT_URL = "/v1/chat/completions";
 const CHAT_MAX_TOKENS = 64; // keeps every request sent from the page cheap
@@ -15,6 +15,10 @@ function parseNumber(value: string | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function parseAction(value: string | null): GuardAction | null {
+  return value === "allow" || value === "mask" || value === "block" ? value : null;
+}
+
 export function parseRouteInfo(headers: Headers): RouteInfo {
   const route = headers.get("X-LLMOps-Route");
   return {
@@ -24,6 +28,8 @@ export function parseRouteInfo(headers: Headers): RouteInfo {
     fallback: headers.get("X-LLMOps-Fallback") === "true",
     costUsd: parseNumber(headers.get("X-LLMOps-Cost-USD")),
     baselineUsd: parseNumber(headers.get("X-LLMOps-Baseline-Cost-USD")),
+    piiMasked: parseNumber(headers.get("X-LLMOps-PII-Masked")) ?? 0,
+    outputGuard: parseAction(headers.get("X-LLMOps-Output-Guard")),
   };
 }
 

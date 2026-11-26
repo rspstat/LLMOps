@@ -43,7 +43,13 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
   const { info } = outcome;
   return (
     <>
-      {outcome.content === "" ? <p className="answer muted">(빈 답변)</p> : <Answer text={outcome.content} />}
+      {info.outputGuard === "block" ? (
+        <p className="answer muted">(출력 가드가 답을 차단했습니다)</p>
+      ) : outcome.content === "" ? (
+        <p className="answer muted">(빈 답변)</p>
+      ) : (
+        <Answer text={outcome.content} />
+      )}
       <div className="badges">
         {info.route && (
           <span className={`badge route-${info.route}`}>라우터 선택 · {ROUTE_LABEL[info.route]}</span>
@@ -51,6 +57,14 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
         {info.fallback && (
           <span className="badge warn">
             <AlertIcon /> 장애로 다른 모델이 대신 답함
+          </span>
+        )}
+        {info.piiMasked > 0 && (
+          <span className="badge">개인정보 {info.piiMasked}개를 가리고 보냄 (답에서 복원)</span>
+        )}
+        {info.outputGuard === "mask" && (
+          <span className="badge warn">
+            <AlertIcon /> 답의 개인정보를 가림
           </span>
         )}
       </div>

@@ -28,6 +28,8 @@ function answered(
       fallback: overrides.fallback ?? false,
       costUsd: overrides.costUsd === undefined ? 0.5 : overrides.costUsd,
       baselineUsd: overrides.baselineUsd === undefined ? null : overrides.baselineUsd,
+      piiMasked: 0,
+      outputGuard: null,
     },
   };
 }

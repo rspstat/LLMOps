@@ -44,7 +44,17 @@ describe("parseRouteInfo", () => {
       fallback: false,
       costUsd: 0.0000208,
       baselineUsd: 0.000062,
+      piiMasked: 0,
+      outputGuard: null,
     });
+  });
+
+  it("reads what the guards did", () => {
+    const info = parseRouteInfo(
+      new Headers({ ...OK_HEADERS, "X-LLMOps-PII-Masked": "2", "X-LLMOps-Output-Guard": "mask" }),
+    );
+
+    expect(info).toMatchObject({ piiMasked: 2, outputGuard: "mask" });
   });
 
   it("treats missing or malformed values as unknown instead of guessing", () => {
@@ -59,6 +69,8 @@ describe("parseRouteInfo", () => {
       fallback: false,
       costUsd: null,
       baselineUsd: null,
+      piiMasked: 0,
+      outputGuard: null,
     });
   });
 

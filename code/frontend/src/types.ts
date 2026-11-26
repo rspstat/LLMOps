@@ -1,4 +1,5 @@
 export type Route = "small" | "frontier";
+export type GuardAction = "allow" | "mask" | "block";
 
 /** What the gateway says about its own decision, read from the `X-LLMOps-*` response headers. */
 export interface RouteInfo {
@@ -8,6 +9,8 @@ export interface RouteInfo {
   fallback: boolean; // true when a different provider answered than the router chose
   costUsd: number | null; // judge call + every provider attempt
   baselineUsd: number | null; // the same answer priced on the frontier model alone
+  piiMasked: number; // values hidden from the models (0 when none)
+  outputGuard: GuardAction | null; // what the output guard did; null when it is switched off
 }
 
 interface OutcomeBase {

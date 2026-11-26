@@ -1,7 +1,7 @@
 import { ROUTE_LABEL } from "./format";
-import type { ChatOutcome, Route } from "./types";
+import type { ChatOutcome, GuardAction, Route } from "./types";
 
-export type NodeId = "guard" | "router" | "model" | "response";
+export type NodeId = "guard" | "router" | "model" | "output" | "response";
 export type NodeStatus = "idle" | "ok" | "warn" | "error" | "skipped";
 
 export interface PipelineNode {
@@ -27,15 +27,20 @@ const LABELS: Record<NodeId, string> = {
   guard: "입력 가드",
   router: "라우터",
   model: "모델",
+  output: "출력 가드",
   response: "응답",
 };
-const ORDER: NodeId[] = ["guard", "router", "model", "response"];
+const ORDER: NodeId[] = ["guard", "router", "model", "output", "response"];
 const IDLE_CAPTIONS: Record<NodeId, string> = {
   guard: "입력 검사",
   router: "경로 선택",
   model: "모델 호출",
+  output: "답 검사",
   response: "답변",
 };
+
+const OUTPUT_STATUS: Record<GuardAction, NodeStatus> = { allow: "ok", mask: "warn", block: "error" };
+const OUTPUT_CAPTION: Record<GuardAction, string> = { allow: "통과", mask: "일부 가림", block: "답 차단" };
 
 /** Refused at the gateway's door, before the guard ever looked at the text. */
 const EDGE_CODES = new Set(["invalid_api_key", "invalid_request", "not_found", "method_not_allowed"]);
@@ -72,12 +77,14 @@ export function describePipeline(outcome: ChatOutcome | null, pending: boolean):
         guard: "ok",
         router: "ok",
         model: info.fallback ? "warn" : "ok",
+        output: info.outputGuard ? OUTPUT_STATUS[info.outputGuard] : "skipped",
         response: "ok",
       },
       {
-        guard: "통과",
+        guard: info.piiMasked > 0 ? `${info.piiMasked}개 가림` : "통과",
         router: info.route ? ROUTE_LABEL[info.route] : "-",
         model: outcome.model,
+        output: info.outputGuard ? OUTPUT_CAPTION[info.outputGuard] : "꺼짐",
         response: `${outcome.latencyMs} ms`,
       },
       { detour: info.fallback },
@@ -87,21 +94,21 @@ export function describePipeline(outcome: ChatOutcome | null, pending: boolean):
 
   if (outcome.code === "input_blocked") {
     return build(
-      { guard: "error", router: "skipped", model: "skipped", response: "skipped" },
-      { guard: "차단", router: "-", model: "-", response: "-" },
+      { guard: "error", router: "skipped", model: "skipped", output: "skipped", response: "skipped" },
+      { guard: "차단", router: "-", model: "-", output: "-", response: "-" },
     );
   }
   if (outcome.code === "provider_unavailable") {
     return build(
-      { guard: "ok", router: "ok", model: "error", response: "skipped" },
-      { guard: "통과", router: "-", model: "모두 실패", response: "-" },
+      { guard: "ok", router: "ok", model: "error", output: "skipped", response: "skipped" },
+      { guard: "통과", router: "-", model: "모두 실패", output: "-", response: "-" },
     );
   }
   const reachedGateway = outcome.status !== 0;
   const edge = EDGE_CODES.has(outcome.code) || !reachedGateway;
   return build(
-    { guard: "skipped", router: "skipped", model: "skipped", response: "skipped" },
-    { guard: "-", router: "-", model: "-", response: "-" },
+    { guard: "skipped", router: "skipped", model: "skipped", output: "skipped", response: "skipped" },
+    { guard: "-", router: "-", model: "-", output: "-", response: "-" },
     {
       notice: edge
         ? reachedGateway
