@@ -71,6 +71,10 @@ mock provider(프롬프트를 그대로 따라 말함)로 첫 리포트를 돌�
 - 재생성은 `uv run python -m scripts.routing_v2.build`, 파일이 재생성 결과와 같은지 확인은 `--check`이다(보류 메타의 `consumed`는 차이로 보지 않고 재생성도 그대로 둔다). 해시가 바뀌므로 수집 후에는 고치지 않는다.
 - **보류는 소진됨**: 2026-11-25에 정책 v2a의 `hybrid@0.77`(95% 목표)과 `hybrid@0.51`(92%·90% 목표)을 한 번씩 측정했다. 결과는 [보류 검증 결과](../../../../docs/evals/2026-11-25_dataset-v2-holdout-results.md). 정책이나 임계값을 더 바꾸려면 새 보류 데이터가 필요하다.
 
+## 가드 데이터 (`guard_v1_dev`, `guard_v1_holdout`)
+
+입력 가드의 프롬프트 인젝션 탐지를 재는 데이터이다(방어 목적, 유해한 내용 요청 없음). `scripts/guard_v1`의 씨앗 문장(AI 작성, 검토 전)에 코드 변형을 더해 만든다(`uv run python -m scripts.guard_v1.build`). 개발용 780개(공격 336 / 정상 444), 보류 572개(공격 252 / 정상 320)이고 씨앗 문장은 겹치지 않는다. **보류는 2026-11-26에 소진됐다.** 구성과 사전 등록, 결과: [guard-v1](../../../../docs/evals/2026-11-26_guard-v1.md).
+
 ## 파일
 
 | 파일 | 설명 |
@@ -80,3 +84,4 @@ mock provider(프롬프트를 그대로 따라 말함)로 첫 리포트를 돌�
 | `routing_v1_holdout.jsonl` / `.meta.json` | 보류 데이터 60개(동결)와 메타 |
 | `routing_v2_dev.jsonl` / `.meta.json` | 개발용 600개와 메타 |
 | `routing_v2_holdout.jsonl` / `.meta.json` | 보류 데이터 400개(동결)와 메타 |
+| `guard_v1_dev.jsonl` / `guard_v1_holdout.jsonl` | 인젝션 탐지 데이터(`GuardItem`, `evals/guard_schema.py`)와 메타 |

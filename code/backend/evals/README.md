@@ -124,6 +124,23 @@ uv run python -m evals.run report --name real
 - 일부 최신 모델은 `max_tokens`나 `temperature=0`을 거부한다. 어댑터는 오류 본문이 해당 파라미터를 지목할 때만(과금되지 않는 400) 한 번씩 맞춰서 다시 보낸다. 이 동작은 mock HTTP로만 검증했고 실제 API에서는 확인하지 못했다.
 - Jev가 아직 없으면 `JUDGE_PROVIDER=mock`으로 두고 소형·상용 수치만 먼저 수집한다. 리포트가 "판정기가 mock"이라고 표시하고 `hybrid`·`judge_only` 행은 무효라고 알려 준다. 나중에 Jev를 연결하면 판정기 identity가 캐시 키에 들어 있어서 **항목 전체(판정기·소형·상용)가 다시 수집된다.** 구성 요소별로 따로 캐시하지는 않는다(이번 규모에서는 몇 센트 수준이고 예산 가드가 적용된다).
 
+## 입력 가드 평가 (`guard_eval`)
+
+인젝션 탐지기의 **탐지율**(공격 중 걸린 비율)과 **오탐률**(정상 요청 중 걸린 비율)을 95% 구간과 함께 낸다. 모델 API는 부르지 않는다.
+
+```bash
+uv run python -m scripts.guard_v1.build --check                      # 자체 데이터가 생성기와 일치하는지
+uv run python -m scripts.guard_data.fetch_public                     # 공개 데이터 2종(Apache-2.0)을 data/raw/ 로
+uv run python -m evals.guard_eval --detector rules_v1,rules_v2       # 기본: 개발용 데이터
+uv run python -m evals.guard_eval --detector rules_v2 --errors 20    # 틀린 문장 보기 (개발용만)
+uv run --group train python -m evals.guard_eval --dataset evals/datasets/guard_v1_dev.jsonl \
+    --detector "classifier:checkpoints/guard-distilbert,rules_v2+classifier:checkpoints/guard-distilbert"
+```
+
+- 탐지기: `rules_v1`, `rules_v2`, `classifier:<폴더>`, `a+b`(둘 중 하나라도 걸리면). 임계값은 탐지기마다 저장된 값이고 `--threshold`로 덮어쓴다.
+- `--errors`는 보류(`*holdout*`)·외부 `*_test`·`consumed` 표시가 있는 데이터에서 거부한다. 보류를 보며 규칙을 고치는 실수를 막기 위해서이다.
+- 개발용 점수로 규칙의 성능을 판단하지 말 것: 고친 데이터의 점수는 98.5%였고 처음 보는 데이터에서는 23.8%였다([기록](../../../docs/evals/2026-11-26_guard-v1.md)).
+
 ## 구성
 
 | 파일 | 역할 |
@@ -136,6 +153,7 @@ uv run python -m evals.run report --name real
 | `metrics.py` | 정확도(Wilson 구간), 비용·지연, 판정기 정밀도·재현율 |
 | `report.py` | Markdown / CSV / JSON 리포트 |
 | `run.py` | CLI |
+| `guard_schema.py`, `guard_eval.py` | 인젝션 데이터 형식, 탐지율·오탐률 측정 |
 | `datasets/` | `routing_v1.jsonl`과 [README](datasets/README.md)(출처·한계) |
 
-예정(이후 단계): 같은 판정의 다중 방식 비교(Jev / 파인튜닝 분류기 / LLM judge), 가드 방어율 측정, LLM-as-judge.
+예정(이후 단계): LLM-as-judge.

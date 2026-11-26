@@ -18,7 +18,7 @@ uv run uvicorn gateway.app:create_app --factory --port 8000
 
 ## 동작
 
-- 응답 헤더 `X-Request-ID`가 trace의 키이다. 기본 저장소는 `data/traces.sqlite3`(SQLite, 커밋되지 않음)이며 단계별(`guard` → `router` → `provider`) 판정·토큰·비용·지연이 기록된다.
+- 응답 헤더 `X-Request-ID`가 trace의 키이다. 기본 저장소는 `data/traces.sqlite3`(SQLite, 커밋되지 않음)이며 단계별(`guard` → `judge` → `router` → `provider` → `output_guard`) 판정·토큰·비용·지연이 기록된다.
 - 입력 가드가 막으면 400이다. 라우팅된 모델이 실패하면 다른 경로의 실제 모델이 대신 답하고(응답 헤더 `X-LLMOps-Fallback: true`, trace에 기록), 모두 실패하면 502이다.
 - 실제 모델 연결은 `.env`의 `SMALL_PROVIDER` / `FRONTIER_PROVIDER` / `JUDGE_PROVIDER`로 켠다([라우터 문서](router/README.md)).
 
@@ -37,11 +37,12 @@ uv run ruff check . && uv run ruff format --check .  # 린트와 포맷 검사
 | 폴더 | 역할 |
 |---|---|
 | [`gateway/`](gateway/README.md) | FastAPI 앱, 라우트, 인증, 오류 형식, trace 저장, 웹 화면 서빙 |
-| [`guards/`](guards/README.md) | 입력 가드 |
+| [`guards/`](guards/README.md) | 입력·출력 가드, 개인정보 마스킹, 인젝션 규칙 |
+| [`classifiers/`](classifiers/README.md) | 가드·라우팅 분류기 파인튜닝(선택 의존성 `train`) |
 | [`router/`](router/README.md) | 규칙 라우터, 하이브리드 라우터, 판정 정책(`policy.py`) |
 | [`providers/`](providers/README.md) | provider 인터페이스, mock, OpenAI 호환, Jev |
 | [`evals/`](evals/README.md) | 데이터셋, 채점, 수집·재생·리포트, 설정 점검 |
-| `scripts/` | 실제 모델을 한 번 호출해 확인하는 스모크 스크립트 |
+| `scripts/` | 스모크 스크립트, 평가·가드 데이터 생성기, 공개 데이터 받기 |
 | `tests/` | 테스트 |
 
 요청 한 건의 흐름은 [docs/architecture.md](../../docs/architecture.md)의 "요청 흐름"에 있다.
