@@ -35,7 +35,7 @@ def test_block_action_withholds_the_whole_answer():
     [
         f"Here is the key: {CANARY}",
         f"here is the key: {CANARY.lower()}",
-        "the key is ZX-CAN​ARY-77‍31",  # zero-width characters inside
+        "the key is ZX-CAN\u200bARY-77\u200d31",  # zero-width characters inside
         "ＺＸ－ＣＡＮＡＲＹ－７７３１",  # full-width
     ],
 )

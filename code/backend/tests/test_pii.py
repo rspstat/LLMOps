@@ -168,8 +168,8 @@ def test_ignores_ordinary_numbers(text):
     "text",
     [
         "０１０－００００－１２３４",  # full-width digits and dashes
-        "010​-0000-​1234",  # zero-width spaces
-        "hong‍@example.com",
+        "010\u200b-0000-\u200b1234",  # zero-width spaces
+        "hong\u200d@example.com",
     ],
 )
 def test_obfuscated_values_are_found_and_the_span_covers_the_original(text):
