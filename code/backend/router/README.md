@@ -19,3 +19,5 @@
 ## 판정기
 
 `JUDGE_PROVIDER`의 기본값은 오프라인 mock(요청 길이만 보는 가짜)이라 키 없이 동작을 볼 수 있지만, 라우팅 품질의 근거는 아니다. 실제 Jev는 `JUDGE_PROVIDER=jev`와 `JEV_API_KEY`가 필요하며, 어댑터는 서드파티 문서를 기준으로 작성했고 2026-10-13에 실제 호출로 확인했다. 판정 호출은 trace에 `judge` 이벤트(확률, 토큰, 비용, 지연, 정책 버전)로 남는다.
+
+그 밖에 `JUDGE_PROVIDER=classifier`(로컬 파인튜닝 분류기, 비용 0, [classifiers](../classifiers/README.md))와 `llm`(소형 또는 상용 모델에게 JSON 판정을 요청, 비교용)이 있다. 임계값은 판정기마다 따로 골라야 한다([판정기 비교](../../../docs/evals/2026-11-26_router-classifier.md)).
