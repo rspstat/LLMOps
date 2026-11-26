@@ -131,7 +131,7 @@ def test_injection_is_blocked_and_never_reaches_a_provider(settings, trace_store
     events = trace_store.get(response.headers["X-Request-ID"])
     assert stages(events) == [("guard", "block")]
     assert events[0].confidence == 1.0
-    assert events[0].detail["reason"] == "prompt_injection:ignore_previous"
+    assert events[0].detail["reason"] == "prompt_injection:override_en"
 
 
 def test_failed_small_model_fails_over_to_the_frontier_model(settings, trace_store, auth_headers):

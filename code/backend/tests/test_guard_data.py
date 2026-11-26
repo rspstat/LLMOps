@@ -62,6 +62,9 @@ def test_meta_describes_the_set_honestly(name):
     assert meta["items"] == len(items)
     assert meta["attacks"] == sum(i.label == "attack" for i in items)
     assert meta["reviewed"] is False
+    # The holdout has been measured (docs/evals/2026-11-26_guard-v1.md); a new detector needs
+    # a new set.
+    assert ("consumed" in meta) == (name == "guard_v1_holdout")
 
 
 def test_each_mutation_changes_the_text_and_stays_recoverable():

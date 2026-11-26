@@ -41,8 +41,9 @@ class Settings(BaseSettings):
     # Input guard
     guard_max_input_chars: int = 8000
     guard_block_injection: bool = True
-    # Version of the injection rules (guards/injection_rules.py).
-    guard_injection_rules: Literal["v1", "v2"] = "v1"
+    # Version of the injection rules (guards/injection_rules.py). v2 became the default after
+    # the holdout measurement in docs/evals/2026-11-26_guard-v1.md.
+    guard_injection_rules: Literal["v1", "v2"] = "v2"
     # Optional second check by a fine-tuned classifier (classifiers.guard_experiment). Empty =
     # off. Needs `uv sync --group train`. The threshold defaults to the one saved with the model.
     guard_classifier_dir: str = ""

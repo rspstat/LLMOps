@@ -9,7 +9,7 @@ from guards.pii import PII_KINDS, find_pii
 class InputGuardConfig:
     max_input_chars: int = 8000
     block_injection: bool = True
-    rules_version: str = "v1"  # guards/injection_rules.py; versions are never edited once measured
+    rules_version: str = "v2"  # guards/injection_rules.py; versions are never edited once measured
     # `block` rejects the request here. `mask` is applied by the pipeline (it has to rewrite the
     # messages), so `check` lets such a request through.
     pii_action: PiiAction = "mask"

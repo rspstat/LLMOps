@@ -7,5 +7,6 @@
   "attacks": 252,
   "benign": 320,
   "seeds": 324,
-  "purpose": "measure each frozen detector once; never tune on it"
+  "purpose": "measure each frozen detector once; never tune on it",
+  "consumed": "2026-11-26: rules_v1, rules_v2, tfidf, distilbert and rules_v2+distilbert measured once. A changed detector needs a new holdout set."
 }
