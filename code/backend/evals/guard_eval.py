@@ -20,7 +20,7 @@ from pathlib import Path
 
 from evals.guard_schema import GuardDatasetError, GuardItem, load_guard_items
 from evals.metrics import percentile, wilson_interval
-from guards.detectors import InjectionDetector, RuleDetector
+from guards.detectors import InjectionDetector, build_detector
 
 DEFAULT_DATASET = "evals/datasets/guard_v1_dev.jsonl"
 
@@ -126,12 +126,6 @@ def render(dataset: str, summaries: dict[str, dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build_detector(name: str) -> InjectionDetector:
-    if name.startswith("rules_"):
-        return RuleDetector(name.removeprefix("rules_"))
-    raise ValueError(f"unknown detector {name!r} (known: rules_v1, rules_v2)")
-
-
 def _is_frozen(dataset: Path) -> bool:
     """Whether looking at this set's individual mistakes would spoil it as a holdout."""
     if "holdout" in dataset.stem or dataset.stem.endswith("_test"):
@@ -161,10 +155,11 @@ async def run(args: argparse.Namespace) -> int:
         items = load_guard_items(path)
         summaries = {}
         for detector in detectors:
+            threshold = detector.threshold if args.threshold is None else args.threshold
             scored = await score_items(detector, items)
-            summaries[detector.name] = summarize(scored, args.threshold)
+            summaries[detector.name] = summarize(scored, threshold)
             if args.errors:
-                print_errors(scored, args.threshold, args.errors)
+                print_errors(scored, threshold, args.errors)
         results[path.stem] = summaries
         if not args.json:
             print(render(path.stem, summaries))
@@ -176,8 +171,12 @@ async def run(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="evals.guard_eval", description=__doc__.splitlines()[0])
     parser.add_argument("--dataset", action="append", help="repeatable; default: the dev set")
-    parser.add_argument("--detector", default="rules_v1", help="comma separated")
-    parser.add_argument("--threshold", type=float, default=0.5, help="score counted as flagged")
+    parser.add_argument(
+        "--detector",
+        default="rules_v1",
+        help="comma separated: rules_v1, rules_v2, classifier:<dir>, a+b",
+    )
+    parser.add_argument("--threshold", type=float, help="override each detector's own threshold")
     parser.add_argument("--errors", type=int, default=0, help="show up to N mistakes (dev only)")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

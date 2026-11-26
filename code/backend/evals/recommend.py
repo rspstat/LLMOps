@@ -223,6 +223,11 @@ async def verify(
                 f"threshold was chosen under {selection_meta.policy_version}; a threshold only "
                 "means something for the policy it was measured with"
             )
+        if meta.judge != selection_meta.judge:
+            raise ValueError(
+                f"the verification cache was judged by {meta.judge} but the threshold was chosen "
+                f"with {selection_meta.judge}; a threshold only means something for its judge"
+            )
     fresh, _stale = drop_stale(items, cached, meta)
     usable = usable_items(items, fresh)
     if not usable.items:
@@ -294,7 +299,9 @@ def render_text(rec: Recommendation) -> str:
             lines.append("설정: 권하지 않는다. 검증 데이터에서 목표를 보장하지 못했다.")
         else:
             setting = f"ROUTER_PROMOTE_THRESHOLD={chosen.tau:g}"
-            if rec.policy_version:
+            if rec.policy_version == "classifier":  # a local classifier reads no policy text
+                setting += "  JUDGE_PROVIDER=classifier"
+            elif rec.policy_version:
                 setting += f"  ROUTER_POLICY={rec.policy_version}"
             lines.append(f"설정: {setting}")
     else:

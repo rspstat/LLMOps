@@ -8,11 +8,13 @@ printed; values of keys are never read into the output.
 import ipaddress
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 from pydantic_settings.exceptions import SettingsError
 
+from classifiers.model import INFO_FILE
 from gateway.settings import Settings
 
 # Variables .env.example lists that no adapter in this project reads (yet).
@@ -151,6 +153,8 @@ _SHOWN_AS_IS = (
     "SMALL_PROVIDER",
     "FRONTIER_PROVIDER",
     "JUDGE_PROVIDER",
+    "ROUTER_CLASSIFIER_DIR",
+    "GUARD_CLASSIFIER_DIR",
     "ROUTER_MODE",
     "SLM_MODEL",
     "FRONTIER_MODEL",
@@ -167,6 +171,17 @@ _PRICES = (
     "JEV_PRICE_IN_PER_MTOK",
     "JEV_PRICE_OUT_PER_MTOK",
 )
+
+
+def _has_classifier(directory: str) -> bool:
+    return (Path(directory) / INFO_FILE).is_file()
+
+
+def _missing_classifier(name: str, experiment: str) -> str:
+    return (
+        f"{name} 에 분류기가 없습니다. "
+        f"`uv run --group train python -m classifiers.{experiment}` 로 학습하세요."
+    )
 
 
 def describe_raw_values(defined: Mapping[str, str | None]) -> list[str]:
@@ -300,6 +315,10 @@ def diagnose(
                 "JEV_API_KEY 가 채워져 있지만 JUDGE_PROVIDER=mock 이라 Jev 가 호출되지 않습니다. "
                 "JUDGE_PROVIDER=jev 로 바꾸세요."
             )
+    elif s.judge_provider == "classifier":
+        out.append(f"판정기(judge) : classifier  dir={s.router_classifier_dir} (로컬, 비용 없음)")
+        if not _has_classifier(s.router_classifier_dir):
+            problems.append(_missing_classifier("ROUTER_CLASSIFIER_DIR", "router_experiment"))
     else:
         priced = s.jev_price_in_per_mtok > 0 or s.jev_price_out_per_mtok > 0
         out.append(
@@ -313,6 +332,10 @@ def diagnose(
     out.append(
         f"라우터 모드   : {s.router_mode}  (판정 정책 {s.router_policy}, 임계값 {s.router_promote_threshold})"
     )
+    if s.guard_classifier_dir:
+        out.append(f"가드 분류기   : {s.guard_classifier_dir}")
+        if not _has_classifier(s.guard_classifier_dir):
+            problems.append(_missing_classifier("GUARD_CLASSIFIER_DIR", "guard_experiment"))
     if s.judge_provider == "jev" and s.router_mode == "rules":
         out.append(
             "  (참고) ROUTER_MODE=rules 라서 게이트웨이 서버는 판정기를 부르지 않습니다. "

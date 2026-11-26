@@ -53,10 +53,11 @@ EXIT_NO_CHOICE = (
 
 
 def is_live(settings: Settings) -> bool:
+    """Whether collecting would call anything that is paid or external."""
     return (
         settings.small_provider != "mock"
         or settings.frontier_provider != "mock"
-        or settings.judge_provider != "mock"
+        or settings.judge_provider == "jev"  # `classifier` runs locally
     )
 
 
@@ -89,10 +90,15 @@ def build_targets(
             f"{_extra_tag(settings.frontier_extra_body)}"
         )
     )
-    judge_id = (
-        "mock:judge"
-        if settings.judge_provider == "mock"
-        else f"jev:{settings.jev_model}@{settings.jev_base_url}"
+    judge_id = {
+        "mock": "mock:judge",
+        "classifier": f"classifier:{Path(settings.router_classifier_dir).name}",
+        "jev": f"jev:{settings.jev_model}@{settings.jev_base_url}",
+    }[settings.judge_provider]
+    judge_price = (
+        Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok)
+        if settings.judge_provider != "classifier"
+        else Price()
     )
     return (
         ModelTarget(
@@ -105,12 +111,7 @@ def build_targets(
             frontier_id,
             Price(settings.frontier_price_in_per_mtok, settings.frontier_price_out_per_mtok),
         ),
-        JudgeTarget(
-            build_judge(settings),
-            judge_id,
-            Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok),
-            policy,
-        ),
+        JudgeTarget(build_judge(settings), judge_id, judge_price, policy),
     )
 
 
@@ -131,7 +132,7 @@ def unpriced_paid_parts(
         missing.append("SMALL_PRICE_IN_PER_MTOK / SMALL_PRICE_OUT_PER_MTOK")
     if settings.frontier_provider != "mock" and frontier.price == Price():
         missing.append("FRONTIER_PRICE_IN_PER_MTOK / FRONTIER_PRICE_OUT_PER_MTOK")
-    if settings.judge_provider != "mock" and judge.price == Price():
+    if settings.judge_provider == "jev" and judge.price == Price():
         missing.append("JEV_PRICE_IN_PER_MTOK / JEV_PRICE_OUT_PER_MTOK")
     return missing
 

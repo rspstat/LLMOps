@@ -1,7 +1,9 @@
 from gateway.pipeline import Pipeline, Price
 from gateway.settings import Settings
+from guards.detectors import ClassifierDetector
 from guards.input_guard import InputGuard, InputGuardConfig
 from guards.output_guard import OutputGuard, OutputGuardConfig
+from providers.classifier_decision import ClassifierDecisionProvider
 from providers.decision import DecisionProvider
 from providers.jev import JevProvider
 from providers.mock import MockProvider
@@ -45,7 +47,19 @@ def build_registry(settings: Settings) -> ProviderRegistry:
     return ProviderRegistry(routes={"small": small, "frontier": frontier})
 
 
+def build_injection_detector(settings: Settings) -> ClassifierDetector | None:
+    """The optional classifier behind the injection rules. Loading fails at startup, not later."""
+    if not (settings.guard_block_injection and settings.guard_classifier_dir):
+        return None
+    detector = ClassifierDetector(settings.guard_classifier_dir)
+    if settings.guard_classifier_threshold is not None:
+        detector.threshold = settings.guard_classifier_threshold
+    return detector
+
+
 def build_judge(settings: Settings) -> DecisionProvider:
+    if settings.judge_provider == "classifier":
+        return ClassifierDecisionProvider(settings.router_classifier_dir)
     if settings.judge_provider == "jev":
         return JevProvider(
             "jev",
@@ -99,6 +113,7 @@ def build_pipeline(
             )
         ),
         router=build_router(settings, judge),
+        injection_detector=build_injection_detector(settings),
         judge_price=Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok),
         providers=registry,
         prices={

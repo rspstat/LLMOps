@@ -1,10 +1,12 @@
 import hashlib
+import logging
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from gateway.trace import TraceRecorder
 from guards.base import GuardAction, GuardResult
+from guards.detectors import InjectionDetector
 from guards.input_guard import InputGuard
 from guards.output_guard import OutputGuard
 from guards.pii import Masker, count_kinds, find_pii
@@ -17,6 +19,8 @@ from providers.base import (
 )
 from providers.registry import ProviderRegistry
 from router.base import JudgeRecord, RouteDecision, Router
+
+logger = logging.getLogger("llmops.pipeline")
 
 
 class ProviderUnavailableError(Exception):
@@ -86,8 +90,10 @@ class Pipeline:
         store_content: bool = False,
         judge_price: Price | None = None,
         output_guard: OutputGuard | None = None,
+        injection_detector: InjectionDetector | None = None,
     ) -> None:
         self._guard = guard
+        self._detector = injection_detector
         self._output_guard = output_guard if output_guard and output_guard.enabled else None
         self._router = router
         self._providers = providers
@@ -109,6 +115,9 @@ class Pipeline:
 
         start = time.perf_counter()
         guard = self._guard.check(all_text)
+        classifier: dict = {}
+        if not guard.blocked and self._detector is not None:
+            guard, classifier = await self._classify(guard, all_text)
         config = self._guard.config
         masker = None
         if not guard.blocked and config.pii_action == "mask":
@@ -123,6 +132,7 @@ class Pipeline:
             "reason": guard.reason,
             "input_chars": len(all_text),
             "input_sha256": hashlib.sha256(redacted.encode()).hexdigest()[:16],
+            **classifier,
         }
         found = count_kinds(find_pii(all_text, config.pii_kinds))
         if config.pii_action != "off" and found:
@@ -177,6 +187,26 @@ class Pipeline:
                     output_action=output_action,
                 )
         raise ProviderUnavailableError("the routed provider and every fallback failed")
+
+    async def _classify(self, guard: GuardResult, text: str) -> tuple[GuardResult, dict]:
+        """The classifier's second look at a request the rules let through.
+
+        It runs locally, so it sees the text as sent. If it fails, the rules' verdict stands
+        (the same choice the router makes when its judge fails) and the trace says so.
+        """
+        try:
+            score = await self._detector.score(text)
+        except Exception as exc:  # a broken model must not take request serving down
+            logger.warning("injection classifier failed: %s", type(exc).__name__)
+            return guard, {"classifier_error": type(exc).__name__}
+        detail = {
+            "classifier": self._detector.name,
+            "classifier_score": round(score, 4),
+            "classifier_threshold": self._detector.threshold,
+        }
+        if score >= self._detector.threshold:
+            return GuardResult(GuardAction.BLOCK, "prompt_injection:classifier", score), detail
+        return GuardResult(guard.action, guard.reason, score), detail
 
     def _screen_output(
         self, recorder: TraceRecorder, response: ProviderResponse, masker: Masker | None

@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     guard_block_injection: bool = True
     # Version of the injection rules (guards/injection_rules.py).
     guard_injection_rules: Literal["v1", "v2"] = "v1"
+    # Optional second check by a fine-tuned classifier (classifiers.guard_experiment). Empty =
+    # off. Needs `uv sync --group train`. The threshold defaults to the one saved with the model.
+    guard_classifier_dir: str = ""
+    guard_classifier_threshold: float | None = Field(default=None, ge=0.0, le=1.0)
     # Personal data and credentials in requests. `mask`: models and the judge see placeholders and
     # the answer gets the originals back. `block`: reject the request. `off`: pass it on.
     guard_pii_action: PiiAction = "mask"
@@ -69,7 +73,9 @@ class Settings(BaseSettings):
 
     # Judge (closed-set decisions for the router). Defaults to the offline mock, so a Jev key in
     # `.env` is never used unless JUDGE_PROVIDER=jev. JEV_BASE_URL is the full endpoint URL.
-    judge_provider: Literal["mock", "jev"] = "mock"
+    # `classifier`: a local fine-tuned model in ROUTER_CLASSIFIER_DIR (no cost, no network).
+    judge_provider: Literal["mock", "jev", "classifier"] = "mock"
+    router_classifier_dir: str = "checkpoints/router-distilbert"
     jev_api_key: SecretStr = SecretStr("")
     jev_base_url: str = "https://api.typesafe.ai/v1/systemone"
     jev_model: str = "jev-latest"
