@@ -6,6 +6,7 @@ from guards.output_guard import OutputGuard, OutputGuardConfig
 from providers.classifier_decision import ClassifierDecisionProvider
 from providers.decision import DecisionProvider
 from providers.jev import JevProvider
+from providers.llm_judge import LLMJudgeProvider
 from providers.mock import MockProvider
 from providers.mock_decision import MockDecisionProvider
 from providers.openai_compat import OpenAICompatProvider
@@ -57,7 +58,24 @@ def build_injection_detector(settings: Settings) -> ClassifierDetector | None:
     return detector
 
 
+def judge_price(settings: Settings) -> Price:
+    """What one judge call is billed at."""
+    if settings.judge_provider == "classifier":
+        return Price()
+    if settings.judge_provider == "llm":
+        return model_price(settings, settings.llm_judge_route)
+    return Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok)
+
+
+def model_price(settings: Settings, route: str) -> Price:
+    if route == "small":
+        return Price(settings.small_price_in_per_mtok, settings.small_price_out_per_mtok)
+    return Price(settings.frontier_price_in_per_mtok, settings.frontier_price_out_per_mtok)
+
+
 def build_judge(settings: Settings) -> DecisionProvider:
+    if settings.judge_provider == "llm":
+        return LLMJudgeProvider(build_registry(settings).routes[settings.llm_judge_route])
     if settings.judge_provider == "classifier":
         return ClassifierDecisionProvider(settings.router_classifier_dir)
     if settings.judge_provider == "jev":
@@ -114,14 +132,9 @@ def build_pipeline(
         ),
         router=build_router(settings, judge),
         injection_detector=build_injection_detector(settings),
-        judge_price=Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok),
+        judge_price=judge_price(settings),
         providers=registry,
-        prices={
-            "small": Price(settings.small_price_in_per_mtok, settings.small_price_out_per_mtok),
-            "frontier": Price(
-                settings.frontier_price_in_per_mtok, settings.frontier_price_out_per_mtok
-            ),
-        },
+        prices={route: model_price(settings, route) for route in ("small", "frontier")},
         max_output_tokens=settings.max_output_tokens,
         store_content=settings.trace_store_content,
     )

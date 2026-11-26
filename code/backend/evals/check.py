@@ -154,6 +154,7 @@ _SHOWN_AS_IS = (
     "FRONTIER_PROVIDER",
     "JUDGE_PROVIDER",
     "ROUTER_CLASSIFIER_DIR",
+    "LLM_JUDGE_ROUTE",
     "GUARD_CLASSIFIER_DIR",
     "ROUTER_MODE",
     "SLM_MODEL",
@@ -315,6 +316,10 @@ def diagnose(
                 "JEV_API_KEY 가 채워져 있지만 JUDGE_PROVIDER=mock 이라 Jev 가 호출되지 않습니다. "
                 "JUDGE_PROVIDER=jev 로 바꾸세요."
             )
+    elif s.judge_provider == "llm":
+        out.append(
+            f"판정기(judge) : llm  (대화 모델에게 판정을 묻습니다: {s.llm_judge_route} 모델, 그 모델 단가)"
+        )
     elif s.judge_provider == "classifier":
         out.append(f"판정기(judge) : classifier  dir={s.router_classifier_dir} (로컬, 비용 없음)")
         if not _has_classifier(s.router_classifier_dir):

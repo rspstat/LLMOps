@@ -29,12 +29,14 @@ from evals.cache import CacheMeta, EvalCache
 from evals.check import describe_load_errors, describe_raw_values, diagnose
 from evals.collect import JudgeTarget, ModelTarget, collect, estimate, pending_items
 from evals.recommend import MockCacheError, recommend, render_text, to_dict, verify
+from evals.rejudge import estimate_cost, pending, rejudge, target_meta
 from evals.report import build_report_data, write_report
 from evals.schema import EvalItem, file_hash, load_items
 from evals.scorers import RuleScorer
 from gateway.pipeline import Price
 from gateway.settings import Settings
-from gateway.wiring import build_judge, build_registry
+from gateway.wiring import build_judge, build_registry, judge_price
+from providers.llm_judge import MAX_JUDGE_TOKENS
 from router.policy import get_policy
 
 DEFAULT_DATASET = "evals/datasets/routing_v1.jsonl"
@@ -94,12 +96,8 @@ def build_targets(
         "mock": "mock:judge",
         "classifier": f"classifier:{Path(settings.router_classifier_dir).name}",
         "jev": f"jev:{settings.jev_model}@{settings.jev_base_url}",
+        "llm": "llm:" + {"small": small_id, "frontier": frontier_id}[settings.llm_judge_route],
     }[settings.judge_provider]
-    judge_price = (
-        Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok)
-        if settings.judge_provider != "classifier"
-        else Price()
-    )
     return (
         ModelTarget(
             registry.routes["small"],
@@ -111,7 +109,7 @@ def build_targets(
             frontier_id,
             Price(settings.frontier_price_in_per_mtok, settings.frontier_price_out_per_mtok),
         ),
-        JudgeTarget(build_judge(settings), judge_id, judge_price, policy),
+        JudgeTarget(build_judge(settings), judge_id, judge_price(settings), policy),
     )
 
 
@@ -302,6 +300,76 @@ def _cmd_collect(
     return EXIT_OK
 
 
+def _cmd_rejudge(
+    args: argparse.Namespace,
+    environ: Mapping[str, str],
+    settings: Settings,
+    log: Callable[[str], None],
+) -> int:
+    """Judge-only collection over answers from another cache, with the same spending guard."""
+    if args.name == args.source:
+        print("error: --name must differ from --source", file=sys.stderr)
+        return EXIT_ERROR
+    source = EvalCache(args.cache_dir, args.source)
+    meta, records = source.read_meta(), source.load()
+    if meta is None or not records:
+        print(f"No collected data for '{args.source}' in {args.cache_dir}.", file=sys.stderr)
+        return EXIT_ERROR
+    items = load_items(args.dataset)
+    try:
+        _, _, judge = build_targets(settings, args.policy)
+    except (ValueError, ImportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    target = EvalCache(args.cache_dir, args.name)
+    todo = pending(items, records, target.load(), meta, judge)
+    llm = settings.judge_provider == "llm"
+    output_tokens = MAX_JUDGE_TOKENS if llm else 32
+    cost = estimate_cost(todo, judge, output_tokens)
+    route_provider = (
+        settings.small_provider
+        if settings.llm_judge_route == "small"
+        else settings.frontier_provider
+    )
+    live = settings.judge_provider == "jev" or (llm and route_provider != "mock")
+    print(
+        f"{len(items)} items, {len(todo)} to judge with {judge.identity.split('@')[0]} "
+        f"(judge calls only, est. cost <= ${cost:.4f}) [{'LIVE' if live else 'offline'}]"
+    )
+    unpriced = live and judge.price == Price()
+    if unpriced:
+        print("WARNING: no price set for the judge; the budget cannot count it.", file=sys.stderr)
+    if args.dry_run:
+        print("dry run: nothing was called")
+        return EXIT_OK
+    if live:
+        if environ.get("ALLOW_LIVE_CALLS") != "1":
+            print(
+                "Refusing live calls: set ALLOW_LIVE_CALLS=1 in the shell for this run.",
+                file=sys.stderr,
+            )
+            return EXIT_REFUSED
+        if args.budget_usd is None or unpriced:
+            print(
+                "Refusing live calls without --budget-usd and a configured judge price.",
+                file=sys.stderr,
+            )
+            return EXIT_REFUSED
+    target.write_meta(target_meta(args.name, datetime.now(UTC).isoformat(), meta, judge))
+    stats = asyncio.run(
+        rejudge(items, records, meta, target, judge, budget_usd=args.budget_usd, progress=log)
+    )
+    print(
+        f"judged {stats.judged}, reused {stats.reused}, not in source {stats.missing}, "
+        f"spent ${stats.spent_usd:.6f}"
+    )
+    if stats.failed_items:
+        print(f"{len(stats.failed_items)} judge call(s) failed (recorded as judge outages)")
+    if stats.stopped_by_budget:
+        print(f"stopped: budget ${args.budget_usd} reached; run again to continue")
+    return EXIT_OK
+
+
 def _cmd_report(args: argparse.Namespace) -> int:
     items = load_items(args.dataset)
     cache = EvalCache(args.cache_dir, args.name)
@@ -475,6 +543,19 @@ def main(
     recommend_p.add_argument("--verify-dataset", help="dataset file belonging to --verify-name")
     recommend_p.add_argument("--json", action="store_true", help="machine-readable output")
 
+    rejudge_p = sub.add_parser(
+        "rejudge", help="run the configured judge over answers already collected"
+    )
+    named(rejudge_p)
+    rejudge_p.add_argument("--source", required=True, help="cache to take the answers from")
+    rejudge_p.add_argument("--policy", help="judge policy version (default: ROUTER_POLICY)")
+    rejudge_p.add_argument(
+        "--budget-usd", type=float, help="stop starting new items once this is spent"
+    )
+    rejudge_p.add_argument(
+        "--dry-run", action="store_true", help="print the estimate, call nothing"
+    )
+
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -485,6 +566,8 @@ def main(
             return _cmd_collect(args, environ, settings or Settings(), print)
         if args.command == "recommend":
             return _cmd_recommend(args)
+        if args.command == "rejudge":
+            return _cmd_rejudge(args, environ, settings or Settings(), print)
         return _cmd_report(args)
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)

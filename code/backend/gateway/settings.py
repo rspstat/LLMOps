@@ -75,8 +75,10 @@ class Settings(BaseSettings):
     # Judge (closed-set decisions for the router). Defaults to the offline mock, so a Jev key in
     # `.env` is never used unless JUDGE_PROVIDER=jev. JEV_BASE_URL is the full endpoint URL.
     # `classifier`: a local fine-tuned model in ROUTER_CLASSIFIER_DIR (no cost, no network).
-    judge_provider: Literal["mock", "jev", "classifier"] = "mock"
+    # `llm`: ask one of the two chat models (LLM_JUDGE_ROUTE) for the judgement, to compare it.
+    judge_provider: Literal["mock", "jev", "classifier", "llm"] = "mock"
     router_classifier_dir: str = "checkpoints/router-distilbert"
+    llm_judge_route: Literal["small", "frontier"] = "small"
     jev_api_key: SecretStr = SecretStr("")
     jev_base_url: str = "https://api.typesafe.ai/v1/systemone"
     jev_model: str = "jev-latest"
