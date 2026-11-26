@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -68,7 +68,7 @@ class TraceStore(Protocol):
 # Column types are deliberately portable (TEXT / INTEGER / DOUBLE PRECISION, composite primary
 # key, no AUTOINCREMENT) so the same DDL moves to PostgreSQL later; JSON and timestamps are TEXT
 # for now and become JSONB / TIMESTAMPTZ there.
-_SCHEMA = """
+SCHEMA = """
 CREATE TABLE IF NOT EXISTS trace_events (
     request_id        TEXT NOT NULL,
     seq               INTEGER NOT NULL,
@@ -86,10 +86,45 @@ CREATE TABLE IF NOT EXISTS trace_events (
 )
 """
 
-_COLUMNS = (
+COLUMNS = (
     "request_id, seq, stage, decision, confidence, model, prompt_tokens, completion_tokens, "
     "cost_usd, latency_ms, detail_json, created_at"
 )
+
+
+def event_to_row(e: TraceEvent) -> tuple:
+    """Column values in `COLUMNS` order, shared by every store."""
+    return (
+        e.request_id,
+        e.seq,
+        e.stage,
+        e.decision,
+        e.confidence,
+        e.model,
+        e.prompt_tokens,
+        e.completion_tokens,
+        e.cost_usd,
+        e.latency_ms,
+        json.dumps(e.detail, ensure_ascii=False, sort_keys=True),
+        e.created_at,
+    )
+
+
+def event_from_row(r: Sequence, loads: Callable[[str], Any] = json.loads) -> TraceEvent:
+    return TraceEvent(
+        request_id=r[0],
+        seq=r[1],
+        stage=r[2],
+        decision=r[3],
+        confidence=r[4],
+        model=r[5],
+        prompt_tokens=r[6],
+        completion_tokens=r[7],
+        cost_usd=r[8],
+        latency_ms=r[9],
+        detail=loads(r[10]),
+        created_at=r[11],
+    )
 
 
 class SqliteTraceStore:
@@ -99,57 +134,25 @@ class SqliteTraceStore:
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as conn, conn:
-            conn.execute(_SCHEMA)
+            conn.execute(SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path, timeout=10)
 
     def write_many(self, events: Sequence[TraceEvent]) -> None:
-        rows = [
-            (
-                e.request_id,
-                e.seq,
-                e.stage,
-                e.decision,
-                e.confidence,
-                e.model,
-                e.prompt_tokens,
-                e.completion_tokens,
-                e.cost_usd,
-                e.latency_ms,
-                json.dumps(e.detail, ensure_ascii=False, sort_keys=True),
-                e.created_at,
-            )
-            for e in events
-        ]
+        rows = [event_to_row(e) for e in events]
         placeholders = ", ".join("?" * 12)
         with closing(self._connect()) as conn, conn:  # `conn` as context manager = transaction
-            conn.executemany(f"INSERT INTO trace_events ({_COLUMNS}) VALUES ({placeholders})", rows)
+            conn.executemany(f"INSERT INTO trace_events ({COLUMNS}) VALUES ({placeholders})", rows)
 
     def get(self, request_id: str) -> list[TraceEvent]:
         with closing(self._connect()) as conn:
             cursor = conn.execute(
-                f"SELECT {_COLUMNS} FROM trace_events WHERE request_id = ? ORDER BY seq",
+                f"SELECT {COLUMNS} FROM trace_events WHERE request_id = ? ORDER BY seq",
                 (request_id,),
             )
             rows = cursor.fetchall()
-        return [
-            TraceEvent(
-                request_id=r[0],
-                seq=r[1],
-                stage=r[2],
-                decision=r[3],
-                confidence=r[4],
-                model=r[5],
-                prompt_tokens=r[6],
-                completion_tokens=r[7],
-                cost_usd=r[8],
-                latency_ms=r[9],
-                detail=json.loads(r[10]),
-                created_at=r[11],
-            )
-            for r in rows
-        ]
+        return [event_from_row(r) for r in rows]
 
 
 async def flush_trace(store: TraceStore, recorder: TraceRecorder) -> None:
@@ -168,5 +171,7 @@ def create_trace_store(database_url: str) -> TraceStore:
             raise ValueError("SQLite trace store needs a file path, not an in-memory database")
         return SqliteTraceStore(path)
     if database_url.startswith(("postgresql://", "postgres://")):
-        raise NotImplementedError("PostgreSQL trace store is planned (see docs/architecture.md)")
+        from gateway.trace_postgres import PostgresTraceStore  # imports this module
+
+        return PostgresTraceStore(database_url)
     raise ValueError(f"Unsupported DATABASE_URL scheme: {database_url.split(':', 1)[0]!r}")

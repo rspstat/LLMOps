@@ -9,7 +9,7 @@ def test_env_example_loads_and_is_safe_by_default():
     # `cp .env.example .env` must yield a working, offline, content-free configuration.
     settings = Settings(_env_file=".env.example")
     assert settings.small_provider == "mock" and settings.frontier_provider == "mock"
-    assert settings.database_url.startswith("sqlite:///")
+    assert settings.database_url.get_secret_value().startswith("sqlite:///")
     assert settings.trace_store_content is False
     assert settings.router_frontier_keywords == DEFAULT_FRONTIER_KEYWORDS
     assert settings.gateway_api_key.get_secret_value() == ""

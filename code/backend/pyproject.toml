@@ -24,6 +24,14 @@ train = [
     "transformers>=4.50",  # DistilBERT model, tokenizer and training utilities
     "scikit-learn>=1.5",  # TF-IDF + logistic regression baseline
 ]
+# PostgreSQL trace store (`DATABASE_URL=postgresql://...`).
+postgres = [
+    "psycopg[binary]>=3.2",  # driver with bundled libpq
+]
+# A throw-away PostgreSQL server for the store tests (binaries shipped in the wheel).
+postgres-test = [
+    "pixeltable-pgserver>=0.7",
+]
 
 [tool.uv]
 # Modules live at the repo root and are imported from there; this is an app, not a library.

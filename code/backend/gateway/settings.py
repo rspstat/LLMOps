@@ -44,8 +44,9 @@ class Settings(BaseSettings):
     # calls it makes still need the Bearer key. Turn it off to run the gateway as a pure API.
     web_ui_enabled: bool = True
 
-    # Trace storage. Only sqlite:/// is implemented; postgresql:// is planned.
-    database_url: str = "sqlite:///./data/traces.sqlite3"
+    # Trace storage: sqlite:///path or postgresql://user:password@host/db (needs the `postgres`
+    # dependency group). Secret because a PostgreSQL URL carries a password.
+    database_url: SecretStr = SecretStr("sqlite:///./data/traces.sqlite3")
     # Off by default: the repo is public and prompts may contain personal data.
     trace_store_content: bool = False
 
