@@ -16,6 +16,10 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 | `X-LLMOps-PII-Masked` | 모델에 보내기 전에 가린 값의 개수(가린 것이 없으면 생략) |
 | `X-LLMOps-Output-Guard` | 출력 가드가 답에 한 일: `allow` / `mask` / `block`(꺼져 있으면 생략). `block`이면 본문이 비고 `finish_reason`이 `content_filter` |
 
+## 스트리밍
+
+`"stream": true`이면 OpenAI와 같은 SSE(`data: {chat.completion.chunk}` … `data: [DONE]`)로 답한다. `stream_options.include_usage`도 지원하고 응답 헤더는 비스트리밍과 같다. **답 전체를 만든 뒤에 보낸다**: 출력 가드가 답 전체를 봐야 하고(조각에 걸친 카드번호는 되돌릴 수 없다) 실패한 모델은 클라이언트에 닿기 전에 다른 모델로 바꿔야 하기 때문이다. 그래서 첫 토큰 지연은 줄지 않는다. 입력 차단(400)과 모든 모델 실패(502)는 스트림을 요청해도 JSON 오류이다. openai 파이썬 SDK로 mock 게이트웨이에서 확인했다.
+
 ## 오류 형식
 
 모든 오류 응답(401, 404, 405, 422, 500 포함)이 OpenAI와 같은 모양 `{"error": {"message", "type", "param", "code"}}` 하나이다. 그래서 OpenAI SDK의 예외 타입으로 그대로 올라온다. openai 파이썬 SDK 3.42.1로 확인했다: 401은 `AuthenticationError`, 입력 가드 차단(400)은 `BadRequestError`, 검증 오류(422)는 `UnprocessableEntityError`.
