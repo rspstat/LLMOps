@@ -6,6 +6,7 @@
 | [retrospective.md](retrospective.md) | 회고 초안: 만든 것, 측정에서 알게 된 것, 틀렸던 것, 확인하지 못한 것 |
 | [architecture.md](architecture.md) | 요청 흐름, 구성 요소, trace 스키마, 평가 설계, **결정 기록 표**(날짜순, 근거 포함) |
 | [api-pricing-2026-10.md](api-pricing-2026-10.md) | 소형·상용 모델과 판정기를 고르기 위한 2026년 10월 API 가격 비교와 권장 조합 |
+| [prompts/llm-judge.md](prompts/llm-judge.md) | 대화 모델에게 판정을 묻는 프롬프트의 버전 |
 | [prompts/router-policy.md](prompts/router-policy.md) | 판정 정책 문구의 모든 버전(v1, v2a, v2b), 바꾼 이유, 검증 규칙, 기본 정책 결정 |
 
 ## 평가 보고서 (`evals/`)
@@ -20,6 +21,7 @@
 | [2026-11-25_dataset-v2-dev-results.md](evals/2026-11-25_dataset-v2-dev-results.md) | v2 개발용 600문항 실측: 상용 99.0%·소형 90.7%, 목표별 선택 τ(95%→0.77, 92·90%→0.51), 상용 오답 6개 참조 감사 |
 | [2026-11-25_dataset-v2-holdout-results.md](evals/2026-11-25_dataset-v2-holdout-results.md) | v2 보류 400문항 검증: 95% 후보(0.77) **불합격**, 92·90% 후보(0.51) 통과·절감 약 52%, 보류 소진, 다음 선택지 |
 | [2026-11-26_guard-v1.md](evals/2026-11-26_guard-v1.md) | 입력 가드 평가(사전 등록과 결과): 공개 데이터와 자체 데이터, 규칙·분류기 탐지율과 오탐률, 과적합, 채택 |
+| [2026-11-26_llm-judge.md](evals/2026-11-26_llm-judge.md) | 대화 모델 판정기 비교(사전 등록과 결과): 확률이 5개 값에 몰림, AUC 0.708, 90% 목표에서만 규칙상 대체 후보 |
 | [2026-11-26_router-classifier.md](evals/2026-11-26_router-classifier.md) | 라우팅 판정기 비교(사전 등록과 결과): Jev, TF-IDF, DistilBERT, LLM 단독 대비 비용·지연·정확도 |
 
 ## 트러블슈팅 기록 (`troubleshooting/`)

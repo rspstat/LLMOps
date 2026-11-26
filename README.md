@@ -99,7 +99,7 @@ flowchart LR
 - [x] **3. 평가 v1**: 데이터셋, judge, 비용·지연·정확도 리포트 ([첫 실측](docs/evals/2026-10-13_qwen-first-run.md): n=80, 라벨 검토 전이라 관찰로 읽을 것). 이후 데이터를 개발 600 + 보류 400문항으로 늘려 [검증](docs/evals/2026-11-25_dataset-v2-holdout-results.md)했다: 정확도 92% 이상은 보류에서 하한 기준으로 확인(`hybrid@0.51`, 약 52% 절감), 95%는 확인하지 못함
 - [x] **4. 가드 고도화**: 인젝션·PII 탐지, 공격 프롬프트 자동 생성, 방어율 측정 ([결과](docs/evals/2026-11-26_guard-v1.md): 처음 보는 공격의 탐지율 58.7%, 오탐 0/320)
 - [x] **5. 파인튜닝**: 라우팅/가드 분류기 (다국어 DistilBERT 1.35억 파라미터와 TF-IDF 기준선, 선택 의존성 `train`). 소형 judge는 라우팅 판정 분류기로 구현
-- [ ] **6. 벤치마크**: LLM 단독 vs 하이브리드, Jev vs 파인튜닝 분류기는 [측정](docs/evals/2026-11-26_router-classifier.md)(분류기가 절감이 크지만 같은 분포를 학습한 비교). LLM judge는 구현만 하고 실호출 측정은 남음
+- [x] **6. 벤치마크**: LLM 단독 vs 하이브리드, Jev vs [파인튜닝 분류기](docs/evals/2026-11-26_router-classifier.md)(절감이 크지만 같은 분포를 학습한 비교) vs [LLM judge](docs/evals/2026-11-26_llm-judge.md)(분별력이 가장 낮고 지연 +0.7초). 기본 판정기는 Jev
 - [x] **7. 마무리**: 대시보드 정리(출력 가드 단계, 단계별 기록), [회고 초안](docs/retrospective.md)
 
 그 밖에 필요한 것은 모델이 만드는 대로 보내는 스트리밍과 예산 상한이다(이름별 키·분당 한도·자기 trace 조회·PostgreSQL 저장소는 있다). 소형 오픈소스 모델 직접 서빙(vLLM·Transformers)과 RAG 연동은 방향만 있고 범위와 일정은 정하지 않았다.

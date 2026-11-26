@@ -68,7 +68,7 @@ ALLOW_LIVE_CALLS=1 uv run python -m evals.run collect --name real --budget-usd 0
 - 모델 선택 근거와 단가 비교: `docs/api-pricing-2026-10.md`.
 - 실호출 전에 `.env`에 모델명·키·**단가**(`*_PRICE_*`)가 필요하다. 과금되는 모델에 단가가 없으면 수집이 거부된다. 항목과 실행 순서는 `code/backend/evals/README.md`의 "실측" 절. `.env`는 내가 읽지 않고, 확인은 `collect --dry-run`(키를 출력하지 않음)으로 한다.
 - 소형 모델이 호스팅 API이면 `SLM_API_KEY`를 채운다 (자체 서빙이면 비움).
-- 라우팅 모드는 `ROUTER_MODE`(rules | hybrid | judge_only), 판정기는 `JUDGE_PROVIDER`(mock | jev). 기본은 `rules` + `mock`이라 외부 호출이 없다.
+- 라우팅 모드는 `ROUTER_MODE`(rules | hybrid | judge_only), 판정기는 `JUDGE_PROVIDER`(mock | jev | classifier | llm). 기본은 `rules` + `mock`이라 외부 호출이 없다.
 
 웹 화면(`code/frontend`)은 npm으로 관리한다. 게이트웨이가 빌드 결과를 `/`로 서빙한다(`WEB_UI_ENABLED`).
 
@@ -90,7 +90,7 @@ npm run dev       # 개발 서버 http://localhost:5173/ (API는 8000 포트로 
 
 - 사소하지 않은 작업은 **구현 전에 계획을 먼저 제시**하고 승인을 받는다.
 - 한 번에 작은 단위로 진행하고, 변경 후에는 테스트·린트를 실제로 실행해 결과를 확인한다. 실패하면 숨기지 말고 원인과 함께 보고한다.
-- 현재 단계: README 로드맵 **0~5·7단계 완료, 6단계(벤치마크)는 LLM judge 실측만 남음**(2026-11-26). 회고 초안은 `docs/retrospective.md`. 가드와 분류기의 측정은 `docs/evals/2026-11-26_guard-v1.md`, `2026-11-26_router-classifier.md`. 평가는 2026-10-13에 Qwen + Jev로 첫 실측을 했다(`docs/evals/2026-10-13_qwen-first-run.md`, n=80, 라벨 검토 전이라 관찰로 읽을 것). 2026-11-25에 v2 데이터(개발 600 + 보류 400)로 다시 쟀다: 92·90% 목표는 `hybrid@0.51`이 보류에서 통과, 95%는 불합격(`docs/evals/2026-11-25_dataset-v2-holdout-results.md`). **v2 보류는 소진**됐으므로 정책·임계값을 더 바꿔 검증하려면 새 보류 데이터가 필요하다.
+- 현재 단계: README 로드맵 **0~7단계 완료**(2026-11-26). 남은 것은 README의 "그 밖에 필요한 것"과 회고의 "확인하지 못한 것"이다. 회고 초안은 `docs/retrospective.md`. 가드·분류기·LLM judge의 측정은 `docs/evals/2026-11-26_guard-v1.md`, `2026-11-26_router-classifier.md`, `2026-11-26_llm-judge.md`. 평가는 2026-10-13에 Qwen + Jev로 첫 실측을 했다(`docs/evals/2026-10-13_qwen-first-run.md`, n=80, 라벨 검토 전이라 관찰로 읽을 것). 2026-11-25에 v2 데이터(개발 600 + 보류 400)로 다시 쟀다: 92·90% 목표는 `hybrid@0.51`이 보류에서 통과, 95%는 불합격(`docs/evals/2026-11-25_dataset-v2-holdout-results.md`). **v2 보류는 소진**됐으므로 정책·임계값을 더 바꿔 검증하려면 새 보류 데이터가 필요하다.
 - 외부 API(Jev, 상용 LLM)를 실제로 호출하면 비용이 든다. 테스트는 기본적으로 mock을 쓰고, 실제 호출은 내가 요청할 때만 한다.
 - 파인튜닝은 GPU 제약상 1B 이하 모델 위주로 설계한다.
 

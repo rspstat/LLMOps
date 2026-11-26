@@ -152,7 +152,7 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 
 - `evals/datasets/routing_v1.jsonl`: 영어·한국어 각 40개, 5개 범주(사실·변환·수학·분류·추론). **AI가 작성했고 난이도 라벨은 검토 전**이다(`labels_reviewed=false`, 리포트에 경고). 자세한 구성과 한계는 `evals/datasets/README.md`.
 - `routing_v2_dev.jsonl`(600) + `routing_v2_holdout.jsonl`(400, 동결): 정확도 95%를 보장할 수 있는 크기를 목표로 만든 데이터. 절반은 직접 작성, 절반은 정답을 코드가 계산하는 생성기이고 id에 출처가 있다. [구성과 사전 등록](evals/2026-11-25_dataset-v2.md), 측정 결과는 [개발용](evals/2026-11-25_dataset-v2-dev-results.md)과 [보류 검증](evals/2026-11-25_dataset-v2-holdout-results.md). 보류는 한 번 측정해 소진됐다(`consumed`).
-- 규칙 채점만 사용한다(`exact` / `number` / `choice` / `contains`). 긴 생성·창작 같은 `open` 항목과 LLM-as-judge는 6단계(Jev vs 분류기 vs LLM judge)로 미뤘다.
+- 규칙 채점만 사용한다(`exact` / `number` / `choice` / `contains`). 긴 생성·창작 같은 `open` 항목과 그 채점에 쓰는 LLM-as-judge는 없다(라우팅 판정기로 대화 모델을 쓰는 비교는 [했다](evals/2026-11-26_llm-judge.md)).
 - 채점 구멍을 mock 응답으로 찾아 고쳤다: 프롬프트를 따라 말하기만 해도 정답이던 14문항, 선택지를 나열하는 얼버무림 답. `choice` + `options` + 얼버무림 규칙으로 막았고 테스트로 고정했다 → [트러블슈팅](troubleshooting/2026-10-13_채점-에코-통과.md).
 
 ### 지표 (`evals/metrics.py`)
@@ -261,3 +261,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-11-26 | **PostgreSQL trace 저장소**: SQLite와 같은 DDL·열 순서를 쓰는 `PostgresTraceStore`(psycopg 3, 선택 그룹 `postgres`). 시험은 wheel에 바이너리가 든 임시 서버(`pixeltable-pgserver`, 그룹 `postgres-test`)로 두 저장소에 같은 계약 테스트 | Docker와 설치형 PostgreSQL이 없는 환경에서도 실제 서버(16.15, Windows)로 검증하기 위함. 연결 풀은 두지 않음(부하가 커지면 풀이나 PgBouncer). 벡터 DB(RAG용)는 별개이고 정하지 않음 |
 | 2026-11-26 | **인젝션 검사 대상은 기본적으로 사용자 메시지**(`GUARD_INJECTION_ROLES`). 길이·개인정보 검사는 모든 메시지. 출력 가드는 RFC 2606 예약 도메인의 주소를 가리지 않음 | 모든 메시지를 검사하면 방어용 시스템 프롬프트나 이전 답의 거절 문구 때문에 평범한 요청이 400이 됨(`v1`부터 있던 결함, 재현 후 수정). 신뢰 경계: 시스템 메시지는 키를 가진 앱이 쓴다. 대가: 문서 속 간접 주입이 system·assistant로 들어오면 기본 설정은 못 봄. [기록](troubleshooting/2026-11-26_시스템-프롬프트가-인젝션으로-차단.md) |
 | 2026-11-26 | **웹 화면의 답을 마크다운으로 표시**: 의존성 `react-markdown`(HTML 문자열 없이 React 요소로 그림), `remark-gfm`(표·취소선). 원시 HTML은 글자로, 이미지는 불러오지 않고, 위험한 링크는 글자로. 화면 요청의 `max_tokens`를 64 → 512로. 2026-10-13의 "텍스트로만 렌더링"을 대체 | 실제 모델의 답이 마크다운이라 기호가 그대로 보였고, 64토큰에서는 코드·표가 잘림. 직접 파서를 쓰는 것보다 검증된 라이브러리가 안전. 대가: 번들 247KB → 414KB(gzip 78 → 128KB), 화면 요청 하나의 상용 출력 비용 상한이 약 $0.0004 → $0.003. 확인: 단위 테스트(HTML·`javascript:`·이미지)와 Edge에서 공격 주소 요청 0건 |
+| 2026-11-26 | **대화 모델 판정기 측정**(`llm-p1`, 소형 모델): 저장된 응답에 판정만 1,000건($0.011). 판정 프롬프트 버전을 캐시의 판정기 identity에 넣음. **기본 판정기는 Jev 그대로** | 확률이 5개 값에 몰려 AUC 0.708(Jev 0.810, TF-IDF 0.848). 95·92% 목표에서는 절감 10%로 Jev보다 작고, 90%에서는 절감 76%지만 합격이 최소값과 같음. 판정 지연 약 0.86초. [상세](evals/2026-11-26_llm-judge.md) |
