@@ -17,6 +17,7 @@
 | [2026-11-25_threshold-recommendation.md](evals/2026-11-25_threshold-recommendation.md) | 목표 정확도에서 임계값 고르기(`recommend`): 선정 규칙, v2a·v1 결과, 80문항으로는 95%를 보장할 수 없다는 계산 |
 | [2026-11-25_dataset-v2.md](evals/2026-11-25_dataset-v2.md) | 평가 데이터셋 v2(개발용 600 + 보류 400): 구성, 생성 문항 검증, 한계, **수집 전에 고정한 사전 등록** |
 | [2026-11-25_dataset-v2-dev-results.md](evals/2026-11-25_dataset-v2-dev-results.md) | v2 개발용 600문항 실측: 상용 99.0%·소형 90.7%, 목표별 선택 τ(95%→0.77, 92·90%→0.51), 상용 오답 6개 참조 감사 |
+| [2026-11-26_router-classifier.md](evals/2026-11-26_router-classifier.md) | 라우팅 판정기 비교(사전 등록과 결과): Jev, TF-IDF, DistilBERT, LLM 단독 대비 비용·지연·정확도 |
 | [2026-11-26_guard-v1.md](evals/2026-11-26_guard-v1.md) | 입력 가드 평가(사전 등록과 결과): 공개 데이터와 자체 데이터, 규칙·분류기 탐지율과 오탐률, 과적합, 채택 |
 | [2026-11-25_dataset-v2-holdout-results.md](evals/2026-11-25_dataset-v2-holdout-results.md) | v2 보류 400문항 검증: 95% 후보(0.77) **불합격**, 92·90% 후보(0.51) 통과·절감 약 52%, 보류 소진, 다음 선택지 |
 

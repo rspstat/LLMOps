@@ -48,6 +48,14 @@ ALLOW_LIVE_CALLS=1 uv run python -m scripts.smoke_live --target slm   # 또는 f
 # 라우팅 평가 (code/backend/evals/README.md)
 uv run python -m evals.run validate                         # 데이터셋 검사 (--dataset 로 v2 파일 지정 가능)
 uv run python -m scripts.routing_v2.build [--check]         # 평가 데이터셋 v2(개발 600 + 보류 400) 재생성 / 일치 확인
+uv run python -m scripts.guard_v1.build [--check]           # 가드 데이터셋(개발 780 + 보류 572) 재생성 / 일치 확인
+uv run python -m scripts.guard_data.fetch_public            # 공개 인젝션 데이터 2종을 data/raw/ 로 (네트워크)
+uv run python -m evals.guard_eval --detector rules_v1,rules_v2   # 인젝션 탐지율·오탐률 (--errors 는 개발용만)
+uv run python -m evals.compare --dataset <파일> --judge 이름=캐시@τ   # 판정기 비교 (캐시만 읽음)
+uv run python -m evals.run rejudge --dataset <파일> --source <캐시> --name <새 캐시> --dry-run  # 판정만 다시 수집
+uv sync --group train                                       # 파인튜닝 의존성(PyTorch CUDA 약 3GB). GPU: RTX 2070
+uv run --group train python -m classifiers.guard_experiment     # 가드 분류기 학습·개발용 교차 검증 (약 8분)
+uv run --group train python -m classifiers.router_experiment    # 라우팅 분류기와 판정 캐시 (평가 캐시 필요, 약 5분)
 uv run python -m evals.run collect --name sample --limit 20   # 기본 mock, 호출 없음
 uv run python -m evals.run report  --name sample            # code/backend/evals/reports/sample/report.md
 uv run python -m evals.run collect --name real --dry-run    # 실제 provider: 예상 호출 수·비용 상한만 출력
@@ -75,12 +83,13 @@ npm run dev       # 개발 서버 http://localhost:5173/ (API는 8000 포트로 
 - Windows PowerShell에서는 `$env:ALLOW_LIVE_CALLS = "1"; uv run python -m scripts.smoke_live --target slm`.
 - provider 기본값은 mock이라 `.env`에 키가 있어도 `SMALL_PROVIDER` / `FRONTIER_PROVIDER`를 바꾸기 전에는 외부 호출이 없다.
 - 테스트는 `Settings(_env_file=None)`로 `.env`를 읽지 않고, trace DB는 `tmp_path`에 만든다.
+- 프런트엔드 `npm test`는 PowerShell에서 돌린다(Git Bash에서는 vitest가 모든 파일에서 실패했다). 학습 의존성이 없으면 `test_classifier_torch.py`는 건너뛴다.
 
 ## 작업 방식
 
 - 사소하지 않은 작업은 **구현 전에 계획을 먼저 제시**하고 승인을 받는다.
 - 한 번에 작은 단위로 진행하고, 변경 후에는 테스트·린트를 실제로 실행해 결과를 확인한다. 실패하면 숨기지 말고 원인과 함께 보고한다.
-- 현재 단계는 README 로드맵의 **3단계(평가 v1)까지 도구 구현 완료, 다음은 4단계(가드 고도화)**다. 평가는 2026-10-13에 Qwen + Jev로 첫 실측을 했다(`docs/evals/2026-10-13_qwen-first-run.md`, n=80, 라벨 검토 전이라 관찰로 읽을 것). 2026-11-25에 v2 데이터(개발 600 + 보류 400)로 다시 쟀다: 92·90% 목표는 `hybrid@0.51`이 보류에서 통과, 95%는 불합격(`docs/evals/2026-11-25_dataset-v2-holdout-results.md`). **v2 보류는 소진**됐으므로 정책·임계값을 더 바꿔 검증하려면 새 보류 데이터가 필요하다.
+- 현재 단계는 README 로드맵의 **4단계(가드)·5단계(파인튜닝) 완료, 6단계(벤치마크)는 LLM judge 실측만 남음, 다음은 7단계(마무리)**다. 가드와 분류기의 측정은 `docs/evals/2026-11-26_guard-v1.md`, `2026-11-26_router-classifier.md`. 평가는 2026-10-13에 Qwen + Jev로 첫 실측을 했다(`docs/evals/2026-10-13_qwen-first-run.md`, n=80, 라벨 검토 전이라 관찰로 읽을 것). 2026-11-25에 v2 데이터(개발 600 + 보류 400)로 다시 쟀다: 92·90% 목표는 `hybrid@0.51`이 보류에서 통과, 95%는 불합격(`docs/evals/2026-11-25_dataset-v2-holdout-results.md`). **v2 보류는 소진**됐으므로 정책·임계값을 더 바꿔 검증하려면 새 보류 데이터가 필요하다.
 - 외부 API(Jev, 상용 LLM)를 실제로 호출하면 비용이 든다. 테스트는 기본적으로 mock을 쓰고, 실제 호출은 내가 요청할 때만 한다.
 - 파인튜닝은 GPU 제약상 1B 이하 모델 위주로 설계한다.
 

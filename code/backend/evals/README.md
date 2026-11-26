@@ -141,6 +141,21 @@ uv run --group train python -m evals.guard_eval --dataset evals/datasets/guard_v
 - `--errors`는 보류(`*holdout*`)·외부 `*_test`·`consumed` 표시가 있는 데이터에서 거부한다. 보류를 보며 규칙을 고치는 실수를 막기 위해서이다.
 - 개발용 점수로 규칙의 성능을 판단하지 말 것: 고친 데이터의 점수는 98.5%였고 처음 보는 데이터에서는 23.8%였다([기록](../../../docs/evals/2026-11-26_guard-v1.md)).
 
+## 판정기 비교 (`rejudge`, `compare`)
+
+저장된 소형·상용 응답은 그대로 두고 **판정기만 바꿔서** 비교한다.
+
+```bash
+# 설정한 판정기(JUDGE_PROVIDER)를 이미 모은 응답에 다시 돌린다. 실호출이면 collect 와 같은 안전장치가 걸린다
+uv run python -m evals.run rejudge --dataset evals/datasets/routing_v2_dev.jsonl \
+    --source dev-v2-v2a --name dev-v2-llm --dry-run
+uv run python -m evals.compare --dataset evals/datasets/routing_v2_holdout.jsonl \
+    --judge jev=hold-v2-v2a@0.51 --judge tfidf=hold-v2-clf-tfidf@0.561
+```
+
+- `compare`는 전체와 직접 작성 문항(`-man-`)에 대해 정확도(하한), 절감, 소형 비율, AUC, 판정 지연·비용을 낸다.
+- 분류기 판정 캐시는 `classifiers.router_experiment`가 만든다. 판정기가 다른 캐시로는 `recommend --verify-*`가 거부한다.
+
 ## 구성
 
 | 파일 | 역할 |
@@ -154,6 +169,7 @@ uv run --group train python -m evals.guard_eval --dataset evals/datasets/guard_v
 | `report.py` | Markdown / CSV / JSON 리포트 |
 | `run.py` | CLI |
 | `guard_schema.py`, `guard_eval.py` | 인젝션 데이터 형식, 탐지율·오탐률 측정 |
+| `rejudge.py`, `compare.py` | 저장된 응답에 판정만 다시 수집, 판정기 비교 |
 | `datasets/` | `routing_v1.jsonl`과 [README](datasets/README.md)(출처·한계) |
 
 예정(이후 단계): LLM-as-judge.

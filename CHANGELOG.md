@@ -9,6 +9,7 @@
 - **게이트웨이** (2026-10-13): OpenAI 호환 `POST /v1/chat/completions`(비스트리밍), Bearer 인증, 서버가 만드는 요청 ID(`X-Request-ID`), `GET /healthz`.
 - **입력 가드**: 빈 입력, 길이 초과, 영어·한국어 프롬프트 인젝션 규칙. 응답에는 범주만 알린다.
 - **인젝션 탐지 v2와 방어율 측정** (2026-11-26): 난독화를 풀고 의도 패턴을 보는 규칙 `v2`(기본값), 공격·정상 데이터 생성기(`scripts/guard_v1`), 공개 데이터 받기, `evals.guard_eval`. 처음 보는 공격(보류 252개)에서 규칙 23.8%, 분류기와 합쳐 58.7%, 오탐 0/320([기록](docs/evals/2026-11-26_guard-v1.md)).
+- **판정기 비교** (2026-11-26): 대화 모델 판정기(`JUDGE_PROVIDER=llm`), 저장된 응답에 판정만 다시 수집하는 `evals.run rejudge`, `evals.compare`. Jev 대 로컬 분류기 [결과](docs/evals/2026-11-26_router-classifier.md).
 - **파인튜닝 분류기** (2026-11-26): 다국어 DistilBERT 가드 분류기와 라우팅 판정 분류기(`classifiers/`, 선택 의존성 `train`), `JUDGE_PROVIDER=classifier`, `GUARD_CLASSIFIER_DIR`.
 - **웹 화면**: 출력 가드 단계와 가린 개인정보 개수를 표시한다.
 - **개인정보 마스킹과 출력 가드** (2026-11-26): 요청의 비밀키·주민등록번호·카드·이메일·전화를 자리 표시로 바꿔 모델과 판정기에 보내고 답에서 복원한다(`GUARD_PII_ACTION`). 모델이 만든 개인정보는 답에서 가리고, 카나리 문자열이 새면 답을 차단한다. 헤더 `X-LLMOps-PII-Masked`, `X-LLMOps-Output-Guard`.

@@ -15,7 +15,7 @@
 | 소형 오픈소스 모델 (Transformers / vLLM) | 쉬운 질의 응답, 직접 파인튜닝한 분류기·judge |
 | 상용 API LLM | 어려운 추론, 긴 답변, 평가 기준(reference) 생성 |
 
-Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있게 설계하며, 같은 판정을 여러 방식으로 돌려 비교하는 것 자체가 평가 항목이다.
+Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있게 설계하며, 같은 판정을 여러 방식으로 돌려 비교하는 것 자체가 평가 항목이다. 판정 provider(`DecisionProvider`)는 Jev, 로컬 파인튜닝 분류기(`classifiers/`), 대화 모델(`providers/llm_judge.py`), 오프라인 mock이 있다(`JUDGE_PROVIDER`).
 
 ## 1. 요청 흐름
 
@@ -54,6 +54,7 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 - 입력: `state`(판정 근거 전부. 정책 포함)와 `ChoiceQuestion`(질문 키, 지시문, `선택지 → 설명`). 출력: `choice`, 선택지별 `probabilities`, `confidence`, 모델명, 입력·출력 토큰.
 - `validate_decision()`이 라우터에서 한 번 더 검증한다: 모르는 선택지·확률 범위(0~1) 밖·확률 합 1.05 초과는 `ProviderError`로 처리해 잘못된 판정기가 라우팅을 움직이지 못하게 한다.
 - 구현: `MockDecisionProvider`(요청 길이만 보는 결정적 가짜, 장애 주입 가능, 기본값), `JevProvider`(`POST {JEV_BASE_URL}`에 `model` + `state` + `questions{키:{type:"choice", instructions, criteria}}`, 응답 `answers.<키>.{choice, probabilities, confidence}` + `usage`).
+- `ClassifierDecisionProvider`(로컬 분류기. 정책 문구를 읽지 않고 요청 본문만 본다. 비용 0, 추론은 워커 스레드), `LLMJudgeProvider`(대화 모델에 JSON 판정을 요청. 확률은 모델의 자기 보고라 보정되지 않음. 비용은 그 모델의 단가). 판정기마다 임계값이 다르므로 `evals.run recommend`로 다시 고른다.
 - **`JevProvider`는 서드파티 문서(LiteLLM, DigitalOcean)를 근거로 구현했고, 2026-10-13에 `api.typesafe.ai`로 실제 호출해 확인했다**(Bearer 인증, `state` + `questions` 요청, `answers.<키>.{choice, probabilities, confidence}`와 `usage` 응답이 모두 일치). 여전히 문서에 없는 것: `confidence`의 의미와 오류 응답 형식. 접근 경로(공식, Vercel AI Gateway, DigitalOcean)마다 URL·모델명이 달라 둘 다 설정이다.
 
 ## 3. 라우팅 정책
@@ -254,3 +255,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-11-26 | **가드 2차**: 입력의 개인정보·비밀키를 규칙으로 찾아 기본 `mask`(자리 표시로 바꿔 모델·판정기에 보내고 답에서 복원), 출력 가드 추가(모델이 만든 개인정보 가림, 카나리 유출 차단), 가드 단계에 `mask` 판정과 `output_guard` trace 단계 추가. trace에는 어떤 설정에서도 탐지한 값을 남기지 않음 | 외부 모델과 판정기에 개인정보가 가지 않게 하면서 답의 쓸모를 유지. 규칙은 결정적이고 비용이 0. 대가: 모델이 값 자체를 계산에 써야 하는 요청(예: 전화번호 자릿수 세기)은 틀릴 수 있고, 이름·주소는 못 찾음. 끄려면 `GUARD_PII_ACTION=off` |
 | 2026-11-26 | **인젝션 탐지 v2와 평가**: 버전별 규칙(`v1`은 보존), 자체 데이터(개발 780 + 보류 572, 씨앗 겹치지 않음)와 공개 데이터 2종, 탐지율·오탐률 평가 도구. 사전 등록 후 동결한 탐지기를 보류에서 한 번 측정해 규칙 `v2`를 기본값으로, `규칙 v2 + 분류기`를 권장 구성(선택)으로 채택 | 개발용 98.5%였던 규칙이 보류에서 23.8%라 개발용 점수를 믿으면 안 되는 것이 확인됐다. 교차 검증한 분류기 점수(52.4%)는 보류(49.6%)와 비슷했다. 합쳐서 58.7%, 오탐 0/320. 분류기는 PyTorch와 직접 학습한 가중치가 필요해 기본은 끔. [상세](evals/2026-11-26_guard-v1.md) |
 | 2026-11-26 | **파인튜닝 의존성은 선택 그룹 `train`**: torch(CUDA cu126), transformers, scikit-learn. 게이트웨이 기본 설치와 Docker 이미지에는 포함하지 않음. 기반 모델은 다국어 DistilBERT(1.35억, Apache-2.0, 리비전 고정), 가중치는 `checkpoints/`(커밋 안 함) | RTX 2070(8GB)에서 약 1분/폴드로 학습된다. 한국어·영어를 한 모델로 다루고 CPU 추론도 가능(p50 18.5ms). 설치가 3GB라 필요한 사람만 받게 함 |
+| 2026-11-26 | **라우팅 판정기 비교**: 저장된 소형·상용 응답에 판정만 갈아 끼우는 방식(`rejudge`, `compare`)으로 Jev와 로컬 분류기를 비교. 92·90% 목표에서 TF-IDF·DistilBERT가 보류를 통과하고 절감이 더 커서 "대체 후보"로 기록, **기본 판정기는 그대로** | 판정 비용 0, 판정 p50 약 1~4ms(Jev 약 183ms), 보류 절감 71~80%(Jev 51.6%). 그러나 분류기는 같은 분포의 정답 740개를 학습했고 Jev는 학습 없이 판정해서 비교가 분류기에 유리하며, 보류는 블라인드가 아니다. 새 트래픽에서 확인하기 전에는 바꾸지 않음. [상세](evals/2026-11-26_router-classifier.md) |
