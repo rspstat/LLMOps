@@ -110,6 +110,7 @@ class Pipeline:
         max_tokens: int | None = None,
         temperature: float | None = None,
         client_request_id: str | None = None,
+        client: str | None = None,
     ) -> Blocked | Completed:
         all_text = "\n".join(m.content for m in messages)
 
@@ -139,6 +140,8 @@ class Pipeline:
             detail["pii"] = found
         if client_request_id:
             detail["client_request_id"] = client_request_id
+        if client:
+            detail["api_key"] = client  # the key's name, never the key
         if self._store_content:
             detail["input"] = redacted
         recorder.record(

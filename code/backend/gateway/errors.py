@@ -8,7 +8,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from gateway.middleware import REQUEST_ID_HEADER
 from gateway.schemas import error_body
 
-_HTTP_ERROR_CODES = {401: "invalid_api_key", 404: "not_found", 405: "method_not_allowed"}
+_HTTP_ERROR_CODES = {
+    401: "invalid_api_key",
+    404: "not_found",
+    405: "method_not_allowed",
+    429: "rate_limit_exceeded",
+}
 _MAX_REPORTED_ERRORS = 3
 
 
@@ -33,7 +38,10 @@ def _param(loc: Sequence[str | int]) -> str | None:
 async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     """Authentication failures, unknown paths, wrong methods: in the OpenAI `error` shape."""
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
-    error_type = "server_error" if exc.status_code >= 500 else "invalid_request_error"
+    if exc.status_code == 429:
+        error_type = "rate_limit_error"
+    else:
+        error_type = "server_error" if exc.status_code >= 500 else "invalid_request_error"
     code = _HTTP_ERROR_CODES.get(exc.status_code, "http_error")
     return JSONResponse(
         error_body(message, error_type, code), status_code=exc.status_code, headers=exc.headers

@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from gateway.errors import register_error_handlers
 from gateway.middleware import RequestIdMiddleware
+from gateway.ratelimit import RateLimiter
 from gateway.routes import router
 from gateway.settings import Settings
 from gateway.trace import TraceStore, create_trace_store
@@ -25,6 +26,7 @@ def create_app(
     settings = settings or Settings()
     app = FastAPI(title="LLMOps Gateway")
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     app.state.trace_store = trace_store or create_trace_store(settings.database_url)
     app.state.pipeline = build_pipeline(settings, providers or build_registry(settings), judge)
     app.add_middleware(RequestIdMiddleware)

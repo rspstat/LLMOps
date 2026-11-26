@@ -2,6 +2,14 @@
 
 FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 → provider 순으로 처리하고 모든 단계를 trace로 남긴다. 요청 한 건의 흐름은 [docs/architecture.md](../../../docs/architecture.md)의 "요청 흐름"에 있다.
 
+## 인증과 요청 한도
+
+모든 보호된 요청은 `Authorization: Bearer <키>`이다. `GATEWAY_API_KEY`는 이름이 `default`인 키이고, 클라이언트마다 다른 키를 `GATEWAY_API_KEYS={"app-a": "...", "app-b": "..."}`로 더한다. 키가 하나도 없으면 전부 401이다. `RATE_LIMIT_PER_MINUTE`를 0보다 크게 두면 **키 이름마다** 60초 창에서 그 수만큼만 받고, 넘으면 429(`rate_limit_error` / `rate_limit_exceeded`)와 `Retry-After`를 돌려준다. 거절한 요청은 세지 않고 모델도 부르지 않는다. 횟수는 프로세스 메모리에 있어서 워커가 여럿이면 실제 한도가 그만큼 커진다.
+
+## 자기 요청의 trace
+
+`GET /v1/traces/{X-Request-ID}`는 그 요청을 **같은 키 이름**으로 보낸 경우에만 단계 목록(`guard` / `judge` / `router` / `provider` / `output_guard`: 판정, 모델, 토큰, 비용, 지연)을 돌려준다. 다른 키에는 없는 요청과 똑같은 404이다. 요청 본문, 상류 오류 문구, 걸린 가드 규칙(범주만 알림), 분류기 점수는 돌려주지 않는다. 이름이 기록되기 전의 trace는 조회할 수 없다. `TRACE_API_ENABLED=false`로 끈다.
+
 ## 응답 헤더
 
 | 헤더 | 의미 |
@@ -22,7 +30,7 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 
 ## 오류 형식
 
-모든 오류 응답(401, 404, 405, 422, 500 포함)이 OpenAI와 같은 모양 `{"error": {"message", "type", "param", "code"}}` 하나이다. 그래서 OpenAI SDK의 예외 타입으로 그대로 올라온다. openai 파이썬 SDK 3.42.1로 확인했다: 401은 `AuthenticationError`, 입력 가드 차단(400)은 `BadRequestError`, 검증 오류(422)는 `UnprocessableEntityError`.
+모든 오류 응답(401, 404, 405, 422, 500 포함)이 OpenAI와 같은 모양 `{"error": {"message", "type", "param", "code"}}` 하나이다. 그래서 OpenAI SDK의 예외 타입으로 그대로 올라온다. openai 파이썬 SDK 3.42.1로 확인했다: 401은 `AuthenticationError`, 요청 한도(429)는 `RateLimitError`, 입력 가드 차단(400)은 `BadRequestError`, 검증 오류(422)는 `UnprocessableEntityError`.
 
 ## 웹 화면 서빙
 

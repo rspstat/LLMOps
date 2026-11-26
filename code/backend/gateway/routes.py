@@ -1,13 +1,15 @@
+import asyncio
 import time
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from gateway.auth import require_api_key
+from gateway.auth import require_api_key, require_quota
 from gateway.pipeline import Blocked, Completed, ProviderUnavailableError
 from gateway.schemas import ChatCompletionRequest, error_body
 from gateway.streaming import sse_events
 from gateway.trace import TraceRecorder, flush_trace
+from gateway.trace_view import owned_by, public_event
 from providers.base import ChatMessage
 
 router = APIRouter()
@@ -56,8 +58,24 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.post("/v1/chat/completions", dependencies=[Depends(require_api_key)])
-async def chat_completions(body: ChatCompletionRequest, request: Request) -> Response:
+@router.get("/v1/traces/{request_id}")
+async def get_trace(
+    request_id: str, request: Request, client: str = Depends(require_api_key)
+) -> JSONResponse:
+    """The stages of one of the caller's own requests. Another key's request looks unknown."""
+    if request.app.state.settings.trace_api_enabled:
+        events = await asyncio.to_thread(request.app.state.trace_store.get, request_id)
+        if owned_by(events, client):
+            return JSONResponse(
+                {"request_id": request_id, "events": [public_event(e) for e in events]}
+            )
+    raise HTTPException(status_code=404, detail="Unknown request id")
+
+
+@router.post("/v1/chat/completions")
+async def chat_completions(
+    body: ChatCompletionRequest, request: Request, client: str = Depends(require_quota)
+) -> Response:
     """Errors (blocked input, no model available) are JSON whether or not a stream was asked."""
     request_id: str = request.state.request_id
     recorder = TraceRecorder(request_id)
@@ -69,6 +87,7 @@ async def chat_completions(body: ChatCompletionRequest, request: Request) -> Res
             max_tokens=body.max_tokens,
             temperature=body.temperature,
             client_request_id=request.state.client_request_id,
+            client=client,
         )
     except ProviderUnavailableError:
         return JSONResponse(

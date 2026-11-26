@@ -162,7 +162,7 @@ _SHOWN_AS_IS = (
     "JEV_MODEL",
 )
 _URLS = ("SLM_BASE_URL", "FRONTIER_BASE_URL", "JEV_BASE_URL")
-_KEYS = ("SLM_API_KEY", "OPENAI_API_KEY", "JEV_API_KEY", "GATEWAY_API_KEY")
+_KEYS = ("SLM_API_KEY", "OPENAI_API_KEY", "JEV_API_KEY", "GATEWAY_API_KEY", "GATEWAY_API_KEYS")
 _JSON_FIELDS = ("SLM_EXTRA_BODY", "FRONTIER_EXTRA_BODY")
 _PRICES = (
     "SMALL_PRICE_IN_PER_MTOK",
@@ -346,9 +346,14 @@ def diagnose(
             "  (참고) ROUTER_MODE=rules 라서 게이트웨이 서버는 판정기를 부르지 않습니다. "
             "평가 도구(evals)는 이 설정과 무관하게 판정기를 사용합니다."
         )
-    if not s.gateway_api_key.get_secret_value():
+    if not s.client_keys():
         out.append(
             "GATEWAY_API_KEY: 비어 있음 (게이트웨이 서버로 요청을 받을 때만 필요, 평가 도구에는 불필요)"
+        )
+    elif s.gateway_api_keys:
+        limit = f"분당 {s.rate_limit_per_minute}회" if s.rate_limit_per_minute else "한도 없음"
+        out.append(
+            f"게이트웨이 키 : {len(s.client_keys())}개 ({', '.join(s.client_keys())}), {limit}"
         )
 
     for name in NOT_READ_BY_PROJECT:

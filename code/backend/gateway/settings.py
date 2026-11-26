@@ -1,3 +1,4 @@
+import re
 from typing import Any, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -8,6 +9,9 @@ from guards.pii import PII_KINDS
 from providers.openai_compat import RESERVED_BODY_KEYS
 from router.policy import DEFAULT_POLICY_VERSION, get_policy
 from router.rule_router import DEFAULT_FRONTIER_KEYWORDS
+
+DEFAULT_CLIENT = "default"
+_CLIENT_NAME = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class Settings(BaseSettings):
@@ -28,6 +32,13 @@ class Settings(BaseSettings):
 
     # Clients must send this as a Bearer token. Empty means every protected call is rejected.
     gateway_api_key: SecretStr = SecretStr("")
+    # One key per client, as JSON {"name": "key"}. GATEWAY_API_KEY is the key named "default".
+    # Traces and rate limits are per name.
+    gateway_api_keys: dict[str, SecretStr] = Field(default_factory=dict)
+    # Chat requests per minute for each key; 0 = no limit. Counted per process.
+    rate_limit_per_minute: int = Field(default=0, ge=0)
+    # GET /v1/traces/{request_id}: a key can read the trace of its own requests.
+    trace_api_enabled: bool = True
     max_output_tokens: int = 1024
     # Serve the built web UI (code/frontend/dist) at `/`. The page holds no secrets; the API
     # calls it makes still need the Bearer key. Turn it off to run the gateway as a pure API.
@@ -108,6 +119,28 @@ class Settings(BaseSettings):
     small_price_out_per_mtok: float = 0.0
     frontier_price_in_per_mtok: float = 0.0
     frontier_price_out_per_mtok: float = 0.0
+
+    def client_keys(self) -> dict[str, str]:
+        """Every accepted key by client name; empty values are left out."""
+        keys = {name: key.get_secret_value() for name, key in self.gateway_api_keys.items()}
+        if self.gateway_api_key.get_secret_value():
+            keys[DEFAULT_CLIENT] = self.gateway_api_key.get_secret_value()
+        return {name: key for name, key in keys.items() if key}
+
+    @model_validator(mode="after")
+    def _client_keys_are_distinct(self) -> "Settings":
+        # Messages name the client, never the key.
+        for name, key in self.gateway_api_keys.items():
+            if not _CLIENT_NAME.fullmatch(name):
+                raise ValueError("GATEWAY_API_KEYS names may use letters, digits, . _ - (max 64)")
+            if not key.get_secret_value():
+                raise ValueError(f"GATEWAY_API_KEYS: the key of {name!r} is empty")
+        if DEFAULT_CLIENT in self.gateway_api_keys and self.gateway_api_key.get_secret_value():
+            raise ValueError("`default` is the name of GATEWAY_API_KEY; use another name")
+        values = list(self.client_keys().values())
+        if len(values) != len(set(values)):
+            raise ValueError("every client needs its own key (two names share one)")
+        return self
 
     @field_validator("guard_pii_kinds")
     @classmethod
