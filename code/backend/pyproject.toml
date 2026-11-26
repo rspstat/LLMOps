@@ -17,10 +17,26 @@ dev = [
     "pytest>=8.0",
     "ruff>=0.6",
 ]
+# Training and running the local classifiers (guard, router). Large, so installed only on request:
+# `uv sync --group train`. The gateway needs it only when a classifier is configured.
+train = [
+    "torch>=2.6",  # model training and inference
+    "transformers>=4.50",  # DistilBERT model, tokenizer and training utilities
+    "scikit-learn>=1.5",  # TF-IDF + logistic regression baseline
+]
 
 [tool.uv]
 # Modules live at the repo root and are imported from there; this is an app, not a library.
 package = false
+
+# CUDA builds of PyTorch (macOS uses the default index).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
