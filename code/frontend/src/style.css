@@ -282,7 +282,7 @@ main.container {
 @media (min-width: 900px) {
   .grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    grid-template-rows: minmax(600px, auto);
+    grid-template-rows: minmax(440px, auto);
   }
 
   .prompt-panel {
