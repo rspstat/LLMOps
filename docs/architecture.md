@@ -115,13 +115,13 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | `prompt_tokens`, `completion_tokens` | INTEGER | judge에서는 입력·출력 토큰. 서버가 `usage`를 주지 않으면 추정값 |
 | `cost_usd` | DOUBLE PRECISION | 토큰 × 단가(설정; 라우트별, 판정기는 `JEV_PRICE_*`). 대신 답한 모델은 그 모델 라우트의 단가로 계산. mock은 단가를 0으로 둔 경우 0 |
 | `latency_ms` | INTEGER | 단계별 소요 시간. `router`의 값은 판정기 호출을 포함한 라우팅 전체 |
-| `detail_json` | TEXT | 사유, provider 이름, fallback 여부, 오류 요약, `client_request_id`, 입력 길이·해시, 판정 시 `probabilities`·`policy_version`·`threshold`·`p_easy`·`rule_hint` 등 |
-| `created_at` | TEXT | ISO-8601 UTC |
+| `detail_json` | TEXT | 사유, provider 이름, fallback 여부, 오류 요약, `client_request_id`, 입력 길이·해시, 판정 시 `probabilities`·`policy_version`·`threshold`·`p_easy`·`rule_hint`, 답한 `provider` 이벤트의 `baseline_cost_usd`(상용 단가가 설정된 경우) 등 |
+| `created_at` | TEXT | ISO-8601 UTC, 마이크로초까지 폭 고정 |
 
-- 이식성: `AUTOINCREMENT` 같은 방언 기능 없이 복합 PK만 쓰고, 타입은 TEXT / INTEGER / DOUBLE PRECISION으로 제한했다. PostgreSQL에서도 이 타입 그대로 쓴다. JSON 검색이나 시간 질의가 필요해지면 `detail_json` → JSONB, `created_at` → TIMESTAMPTZ로 바꾼다.
-- 저장소 선택: `DATABASE_URL`을 `create_trace_store()`가 해석한다. `sqlite:///경로`(기본) 또는 `postgresql://…`(`gateway/trace_postgres.py`, 선택 의존성 `postgres`). 두 저장소는 같은 테이블이고 같은 계약 테스트를 통과한다. PostgreSQL 저장소는 호출마다 연결을 열며(풀 없음) URL은 비밀번호 때문에 `SecretStr`이다. `TraceStore` 프로토콜은 `write_many(events)`(한 트랜잭션)와 `get(request_id)`(`seq` 순)이다.
+- 이식성: `AUTOINCREMENT` 같은 방언 기능 없이 복합 PK만 쓰고, 타입은 TEXT / INTEGER / DOUBLE PRECISION으로 제한했다. PostgreSQL에서도 이 타입 그대로 쓴다. 시간 조회는 폭이 고정된 UTC 문자열의 비교로 하고, `seq = 0` 행의 `created_at`에만 부분 인덱스를 둔다. JSON 검색이나 복잡한 시간 질의가 필요해지면 `detail_json` → JSONB, `created_at` → TIMESTAMPTZ로 바꾼다.
+- 저장소 선택: `DATABASE_URL`을 `create_trace_store()`가 해석한다. `sqlite:///경로`(기본) 또는 `postgresql://…`(`gateway/trace_postgres.py`, 선택 의존성 `postgres`). 두 저장소는 같은 테이블이고 같은 계약 테스트를 통과한다. PostgreSQL 저장소는 호출마다 연결을 열며(풀 없음) URL은 비밀번호 때문에 `SecretStr`이다. `TraceStore` 프로토콜은 `write_many(events)`(한 트랜잭션), `get(request_id)`(`seq` 순), `requests_since(client, since, limit)`(그 키의 최신 요청)이다.
 - 개인정보: 프롬프트 본문은 기본적으로 저장하지 않는다(`input_chars`, `input_sha256` 앞 16자만). `TRACE_STORE_CONTENT=true`일 때만 `detail.input`에 저장한다. 레포가 Public이므로 DB 파일은 커밋하지 않는다(`*.sqlite3`는 `.gitignore`).
-- 조회: 요청한 키는 `GET /v1/traces/{request_id}`로 자기 요청의 단계를 읽는다(2026-11-26부터). 첫 이벤트에 기록한 키 이름으로 소유를 확인하고, 본문·상류 오류·가드 규칙 이름·분류기 점수는 내보내지 않는다(`gateway/trace_view.py`). 그 밖의 확인은 `TraceStore.get()`으로 한다.
+- 조회: 요청한 키는 `GET /v1/traces/{request_id}`로 자기 요청의 단계를 읽는다(2026-11-26부터). 첫 이벤트에 기록한 키 이름으로 소유를 확인하고, 본문·상류 오류·가드 규칙 이름·분류기 점수는 내보내지 않는다(`gateway/trace_view.py`). `GET /v1/dashboard`(2026-11-28부터)는 같은 소유 규칙으로 기간의 합계와 최근 요청을 계산한다(`gateway/dashboard.py`, 계산 방법은 [gateway 문서](../code/backend/gateway/README.md)). 그 밖의 확인은 `TraceStore.get()`으로 한다.
 
 ## 6. 평가 설계
 
@@ -262,3 +262,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-11-26 | **인젝션 검사 대상은 기본적으로 사용자 메시지**(`GUARD_INJECTION_ROLES`). 길이·개인정보 검사는 모든 메시지. 출력 가드는 RFC 2606 예약 도메인의 주소를 가리지 않음 | 모든 메시지를 검사하면 방어용 시스템 프롬프트나 이전 답의 거절 문구 때문에 평범한 요청이 400이 됨(`v1`부터 있던 결함, 재현 후 수정). 신뢰 경계: 시스템 메시지는 키를 가진 앱이 쓴다. 대가: 문서 속 간접 주입이 system·assistant로 들어오면 기본 설정은 못 봄. [기록](troubleshooting/2026-11-26_시스템-프롬프트가-인젝션으로-차단.md) |
 | 2026-11-26 | **웹 화면의 답을 마크다운으로 표시**: 의존성 `react-markdown`(HTML 문자열 없이 React 요소로 그림), `remark-gfm`(표·취소선). 원시 HTML은 글자로, 이미지는 불러오지 않고, 위험한 링크는 글자로. 화면 요청의 `max_tokens`를 64 → 512로. 2026-10-13의 "텍스트로만 렌더링"을 대체 | 실제 모델의 답이 마크다운이라 기호가 그대로 보였고, 64토큰에서는 코드·표가 잘림. 직접 파서를 쓰는 것보다 검증된 라이브러리가 안전. 대가: 번들 247KB → 414KB(gzip 78 → 128KB), 화면 요청 하나의 상용 출력 비용 상한이 약 $0.0004 → $0.003. 확인: 단위 테스트(HTML·`javascript:`·이미지)와 Edge에서 공격 주소 요청 0건 |
 | 2026-11-26 | **대화 모델 판정기 측정**(`llm-p1`, 소형 모델): 저장된 응답에 판정만 1,000건($0.011). 판정 프롬프트 버전을 캐시의 판정기 identity에 넣음. **기본 판정기는 Jev 그대로** | 확률이 5개 값에 몰려 AUC 0.708(Jev 0.810, TF-IDF 0.848). 95·92% 목표에서는 절감 10%로 Jev보다 작고, 90%에서는 절감 76%지만 합격이 최소값과 같음. 판정 지연 약 0.86초. [상세](evals/2026-11-26_llm-judge.md) |
+| 2026-11-28 | **웹 대시보드**: `GET /v1/dashboard`(24h·7d·30d)가 자기 키의 trace를 읽어 게이트웨이에서 합산한다(한 번에 최대 5,000건). 소유 규칙은 trace 조회와 같고 본문·입력 해시·가드 규칙 이름은 내보내지 않는다. "상용만 썼다면" 비용을 요청 시점에 `provider` 이벤트에 저장. 저장소는 열을 바꾸지 않고 부분 인덱스만 추가. 그래프는 새 의존성 없이 HTML/CSS 막대로 그림 | 지난 요청과 누적 절감·차단을 보려는데 화면의 표는 새로고침하면 사라짐. 키 이름이 JSON 안에 있고 SQLite와 PostgreSQL의 JSON 조회 방식이 달라 SQL 집계 대신 파이썬에서 거름. 대가: 읽을 때마다 기간을 훑으므로 대량 트래픽용이 아니고, 저장하기 전의 요청은 절감 비교에서 빠짐. 모든 키를 보는 관리자 화면은 두지 않음(키에 권한 구분이 없음) |
