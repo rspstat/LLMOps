@@ -35,4 +35,16 @@ export function describeReason(reason: string | null): string {
   return REASONS[reason] ?? reason;
 }
 
+const FAILURES: Record<string, string> = {
+  rate_limit_exceeded: "분당 요청 한도를 넘었습니다. 잠시 뒤에 다시 보내세요.",
+  budget_exceeded:
+    "설정한 예산 상한에 닿아 모델을 부르지 않고 거절했습니다. 사용량과 풀리는 시각은 대시보드에서 볼 수 있습니다.",
+  budget_unavailable: "사용한 금액을 확인하지 못해 요청을 거절했습니다.",
+};
+
+/** A plain explanation of a refusal, where the code alone does not say enough. */
+export function describeFailure(code: string): string | null {
+  return FAILURES[code] ?? null;
+}
+
 export const ROUTE_LABEL = { small: "소형 모델", frontier: "상용 모델" } as const;

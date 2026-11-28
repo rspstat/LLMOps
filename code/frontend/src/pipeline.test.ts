@@ -1,8 +1,28 @@
 import { describe, expect, it } from "vitest";
+import { describeFailure } from "./format";
 import { describePipeline } from "./pipeline";
 import type { ChatFailure, ChatSuccess } from "./types";
 
 const BASE = { requestId: "r", latencyMs: 420 };
+
+describe("refusals before the pipeline", () => {
+  it.each(["rate_limit_exceeded", "budget_exceeded", "budget_unavailable"])(
+    "says that %s happened at the door, and explains it",
+    (code) => {
+      const view = describePipeline(
+        { ok: false, status: 429, ...BASE, code, message: "m", param: null },
+        false,
+      );
+      expect(view.notice).toBe(`게이트웨이 입구에서 거절됨 (${code})`);
+      expect(view.nodes.every((node) => node.status === "skipped")).toBe(true);
+      expect(describeFailure(code)).toBeTruthy();
+    },
+  );
+
+  it("has nothing to add about other codes", () => {
+    expect(describeFailure("input_blocked")).toBeNull();
+  });
+});
 
 function answered(overrides: Partial<ChatSuccess["info"]> = {}, model = "qwen3.7-flash"): ChatSuccess {
   return {

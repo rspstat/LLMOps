@@ -1295,6 +1295,57 @@ table.plain tbody tr:hover {
   font-size: 12px;
 }
 
+.budget ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.budget li {
+  --state: var(--text);
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.budget li[data-level="near"] {
+  --state: var(--warn);
+}
+
+.budget li[data-level="reached"] {
+  --state: var(--danger);
+}
+
+.budget-name {
+  color: var(--muted);
+}
+
+.budget-track {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-hover);
+}
+
+.budget-fill {
+  display: block;
+  height: 100%;
+  background: var(--state);
+}
+
+.budget-figures {
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-message.budget-stop {
+  margin: 14px 0 0;
+}
+
 .facts {
   display: grid;
 }
@@ -1700,6 +1751,16 @@ table.plain tbody tr.detail .trace {
 
   .gauge-track {
     width: 96px;
+  }
+
+  /* the figures take their own line under the bar */
+  .budget li {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    row-gap: 4px;
+  }
+
+  .budget-figures {
+    grid-column: 2;
   }
 
   .x-label.minor {

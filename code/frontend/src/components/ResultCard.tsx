@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 import { CHAT_MAX_TOKENS } from "../api";
-import { describeReason, formatCost, formatLatency, formatSaved, ROUTE_LABEL } from "../format";
+import {
+  describeFailure,
+  describeReason,
+  formatCost,
+  formatLatency,
+  formatSaved,
+  ROUTE_LABEL,
+} from "../format";
 import type { ChatFailure, ChatSuccess } from "../types";
 import Gauge from "./Gauge";
 import { AlertIcon } from "./Icons";
@@ -92,12 +99,14 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
 }
 
 function Failure({ outcome }: { outcome: ChatFailure }) {
+  const explanation = describeFailure(outcome.code);
   return (
     <>
       <p className="answer error">
         {outcome.status === 0 ? "연결 실패" : `HTTP ${outcome.status}`} · {outcome.code}
       </p>
       <p className="error-message">{outcome.message}</p>
+      {explanation && <p className="error-message muted">{explanation}</p>}
       <dl>
         {outcome.param && (
           <Row name="필드">

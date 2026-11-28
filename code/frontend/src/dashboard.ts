@@ -57,6 +57,14 @@ export interface RecentRequest {
   latencyMs: number;
 }
 
+/** Spending against one of the gateway's limits. All keys together, whatever the chosen period. */
+export interface BudgetPeriod {
+  period: "day" | "month";
+  limitUsd: number;
+  spentUsd: number;
+  resetsAt: string; // ISO 8601 on the server's clock
+}
+
 export interface Dashboard {
   period: Period;
   bucketSeconds: number;
@@ -64,6 +72,7 @@ export interface Dashboard {
   totals: Totals;
   buckets: Bucket[];
   recent: RecentRequest[];
+  budget: BudgetPeriod[] | null; // empty: no limit is set; null: this gateway does not say
 }
 
 export type DashboardResult = { ok: true; data: Dashboard } | { ok: false; message: string };
@@ -158,6 +167,18 @@ function recent(value: unknown): RecentRequest {
   };
 }
 
+function budgetPeriod(value: unknown): BudgetPeriod {
+  const raw = record(value);
+  const period = raw.period;
+  if (period !== "day" && period !== "month") throw new Malformed();
+  return {
+    period,
+    limitUsd: num(raw.limit_usd),
+    spentUsd: num(raw.spent_usd),
+    resetsAt: str(raw.resets_at),
+  };
+}
+
 /** null when the body is not a dashboard. */
 export function parseDashboard(body: unknown): Dashboard | null {
   try {
@@ -174,6 +195,7 @@ export function parseDashboard(body: unknown): Dashboard | null {
         return { start: str(bucket.start), ...counts(bucket), ...money(bucket) };
       }),
       recent: list(raw.recent).map(recent),
+      budget: raw.budget === undefined ? null : list(raw.budget).map(budgetPeriod),
     };
   } catch (error) {
     if (error instanceof Malformed) return null;
@@ -220,6 +242,19 @@ export async function fetchDashboard(
     // not JSON
   }
   return { ok: false, message: "집계 응답을 해석하지 못했습니다." };
+}
+
+export type BudgetLevel = "ok" | "near" | "reached";
+
+/** How close spending is to a limit: from 80% it is worth a warning. */
+export function budgetLevel({ spentUsd, limitUsd }: BudgetPeriod): BudgetLevel {
+  if (spentUsd >= limitUsd) return "reached";
+  return spentUsd >= 0.8 * limitUsd ? "near" : "ok";
+}
+
+/** A limit as it was written: "$0.50", "$20.00", "$0.005". */
+export function formatLimit(usd: number): string {
+  return `$${Number(usd.toFixed(2)) === usd ? usd.toFixed(2) : String(usd)}`;
 }
 
 const BLOCK_REASON: Record<string, string> = {

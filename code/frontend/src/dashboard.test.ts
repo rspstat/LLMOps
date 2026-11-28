@@ -3,7 +3,9 @@ import {
   blockReasonLabel,
   bucketLabel,
   bucketTitle,
+  budgetLevel,
   fetchDashboard,
+  formatLimit,
   formatTime,
   parseDashboard,
 } from "./dashboard";
@@ -119,6 +121,44 @@ describe("parseDashboard", () => {
     expect(parseDashboard({ ...BODY, buckets: "none" })).toBeNull();
     expect(parseDashboard({ ...BODY, totals: { ...BODY.totals, requests: "4" } })).toBeNull();
     expect(parseDashboard({ ...BODY, recent: [{ ...RECENT, status: "lost" }] })).toBeNull();
+  });
+});
+
+describe("budget", () => {
+  const DAY = {
+    period: "day",
+    limit_usd: 0.5,
+    spent_usd: 0.1,
+    resets_at: "2026-11-29T00:00:00+09:00",
+  };
+
+  it("reads the limits, and tells none from a gateway that does not say", () => {
+    expect(parseDashboard({ ...BODY, budget: [DAY] })?.budget).toEqual([
+      { period: "day", limitUsd: 0.5, spentUsd: 0.1, resetsAt: DAY.resets_at },
+    ]);
+    expect(parseDashboard({ ...BODY, budget: [] })?.budget).toEqual([]);
+    expect(parseDashboard(BODY)?.budget).toBeNull();
+    expect(parseDashboard({ ...BODY, budget: [{ ...DAY, period: "year" }] })).toBeNull();
+    expect(parseDashboard({ ...BODY, budget: {} })).toBeNull();
+  });
+
+  it("warns from 80% and says when the limit is reached", () => {
+    const at = (spentUsd: number) =>
+      budgetLevel({ period: "day", limitUsd: 10, spentUsd, resetsAt: "" });
+    expect([at(0), at(7.99), at(8), at(9.99), at(10), at(12)]).toEqual([
+      "ok",
+      "ok",
+      "near",
+      "near",
+      "reached",
+      "reached",
+    ]);
+  });
+
+  it("writes a limit without rounding it away", () => {
+    expect(formatLimit(0.5)).toBe("$0.50");
+    expect(formatLimit(20)).toBe("$20.00");
+    expect(formatLimit(0.005)).toBe("$0.005");
   });
 });
 

@@ -43,7 +43,15 @@ const OUTPUT_STATUS: Record<GuardAction, NodeStatus> = { allow: "ok", mask: "war
 const OUTPUT_CAPTION: Record<GuardAction, string> = { allow: "통과", mask: "일부 가림", block: "답 차단" };
 
 /** Refused at the gateway's door, before the guard ever looked at the text. */
-const EDGE_CODES = new Set(["invalid_api_key", "invalid_request", "not_found", "method_not_allowed"]);
+const EDGE_CODES = new Set([
+  "invalid_api_key",
+  "invalid_request",
+  "not_found",
+  "method_not_allowed",
+  "rate_limit_exceeded",
+  "budget_exceeded",
+  "budget_unavailable",
+]);
 
 function build(
   statuses: Partial<Record<NodeId, NodeStatus>>,

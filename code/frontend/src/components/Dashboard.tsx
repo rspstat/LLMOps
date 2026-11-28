@@ -4,9 +4,13 @@ import {
   blockReasonLabel,
   bucketLabel,
   bucketTitle,
+  budgetLevel,
   fetchDashboard,
+  formatLimit,
+  formatTime,
   PERIOD_LABEL,
   PERIODS,
+  type BudgetPeriod,
   type Dashboard as Figures,
   type Period,
   type Totals,
@@ -55,6 +59,56 @@ function Tiles({ totals }: { totals: Totals }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+const BUDGET_NAME = { day: "오늘", month: "이번 달" } as const;
+
+function Budget({ budget }: { budget: BudgetPeriod[] }) {
+  const reached = budget.filter((b) => budgetLevel(b) === "reached");
+  // The limit that keeps requests out the longest is the one to wait for.
+  const until = reached.map((b) => b.resetsAt).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  return (
+    <section className="panel budget" aria-labelledby="budget-title">
+      <h2 id="budget-title">예산 (서버 전체, 모든 키)</h2>
+      {budget.length === 0 ? (
+        <p className="muted">
+          설정한 예산 상한이 없습니다. <code>.env</code>의 <code>BUDGET_DAILY_USD</code>,{" "}
+          <code>BUDGET_MONTHLY_USD</code>로 정합니다.
+        </p>
+      ) : (
+        <ul>
+          {budget.map((item) => {
+            const share = item.spentUsd / item.limitUsd;
+            const text = `${formatCost(item.spentUsd)} / ${formatLimit(item.limitUsd)}`;
+            return (
+              <li key={item.period} data-level={budgetLevel(item)}>
+                <span className="budget-name">{BUDGET_NAME[item.period]}</span>
+                <span
+                  className="budget-track"
+                  role="meter"
+                  aria-label={`${BUDGET_NAME[item.period]} 예산 사용량`}
+                  aria-valuemin={0}
+                  aria-valuemax={item.limitUsd}
+                  aria-valuenow={Math.min(item.spentUsd, item.limitUsd)}
+                  aria-valuetext={`${text}, ${formatPercent(share)}`}
+                >
+                  <span className="budget-fill" style={{ width: `${Math.min(1, share) * 100}%` }} />
+                </span>
+                <span className="budget-figures">
+                  {text} <span className="muted">({formatPercent(share)})</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {until && (
+        <p className="dash-message budget-stop" role="status">
+          한도에 닿아 새 요청을 거절하고 있습니다. {formatTime(until).slice(0, -3)}에 풀립니다.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -233,6 +287,7 @@ export default function Dashboard({ active, apiKey, reload }: Props) {
             </p>
           )}
           <Tiles totals={figures.totals} />
+          {figures.budget && <Budget budget={figures.budget} />}
           <Savings totals={figures.totals} />
           <Charts figures={figures} />
           <RecentRequests apiKey={apiKey} requests={figures.recent} />
