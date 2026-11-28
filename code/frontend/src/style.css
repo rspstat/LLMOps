@@ -26,6 +26,10 @@
   --series-frontier: #8f6ae8;
   --series-blocked: #c98f00;
   --series-failed: #d9455c;
+  --judge-jev: #3987e5;
+  --judge-tfidf: #d97706;
+  --judge-distilbert: #1fae7e;
+  --judge-llm: #c44ea0;
   --font: "Geist Variable", "Pretendard Variable", system-ui, -apple-system, "Segoe UI",
     "Malgun Gothic", sans-serif;
   --mono: ui-monospace, "SF Mono", Consolas, "Cascadia Mono", "Pretendard Variable", monospace;
@@ -53,6 +57,10 @@
   --series-frontier: #7a3fe0;
   --series-blocked: #e08a00;
   --series-failed: #cc202d;
+  --judge-jev: #0f62c4;
+  --judge-tfidf: #e08a00;
+  --judge-distilbert: #12a37f;
+  --judge-llm: #a6246b;
 }
 
 /* ───────────── base ───────────── */
@@ -1645,6 +1653,195 @@ table.plain tbody tr.detail .trace {
   font-size: 12px;
 }
 
+/* ───────────── evaluation results ───────────── */
+.evaluations > .panel,
+.evaluations > .summary {
+  margin-top: 16px;
+}
+
+.evaluations > .summary {
+  margin-top: 0;
+}
+
+.summary-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table-note {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+
+.configs th[scope="row"] {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.configs th[scope="row"] small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.configs tr.default {
+  box-shadow: inset 2px 0 0 var(--text);
+}
+
+.configs .pill + .pill {
+  margin-left: 6px;
+}
+
+/* a short bar beside a figure: its length is the figure */
+.meter {
+  display: inline-block;
+  width: 72px;
+  height: 6px;
+  margin-right: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-hover);
+  vertical-align: 1px;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  background: var(--text);
+}
+
+.dotplot {
+  position: relative;
+  display: inline-block;
+  width: 110px;
+  height: 14px;
+  margin-right: 12px;
+  vertical-align: -2px;
+}
+
+.dotplot::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.dotplot > span {
+  position: absolute;
+}
+
+.dotplot .goal {
+  top: 0;
+  width: 1px;
+  height: 13px;
+  background: var(--muted);
+}
+
+.dotplot .whisker {
+  top: 5px;
+  height: 3px;
+  background: var(--text);
+  opacity: 0.45;
+}
+
+.dotplot .dot {
+  top: 2px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.tradeoff {
+  position: relative;
+  min-height: 320px;
+}
+
+.tradeoff svg {
+  display: block;
+  overflow: visible;
+}
+
+.tradeoff .grid-line {
+  stroke: var(--border);
+}
+
+.tradeoff .tick {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mark-jev {
+  --series: var(--judge-jev);
+}
+
+.mark-tfidf {
+  --series: var(--judge-tfidf);
+}
+
+.mark-distilbert {
+  --series: var(--judge-distilbert);
+}
+
+.mark-llm {
+  --series: var(--judge-llm);
+}
+
+.tradeoff .curve {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.legend svg {
+  fill: var(--series);
+}
+
+.tradeoff .choice {
+  fill: var(--series);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.tradeoff .end circle {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.tradeoff .pointer {
+  fill: none;
+  stroke: var(--text);
+  pointer-events: none;
+}
+
+.tradeoff .tooltip {
+  left: calc(var(--at) + 16px);
+}
+
+.tradeoff .tooltip.left {
+  left: auto;
+  right: calc(100% - var(--at) + 16px);
+}
+
+.caveats ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
 /* ───────────── keyframes ───────────── */
 @keyframes spin {
   to {
@@ -1765,6 +1962,18 @@ table.plain tbody tr.detail .trace {
 
   .x-label.minor {
     display: none;
+  }
+
+  /* on a phone the figures themselves are what fits */
+  .dotplot,
+  .meter,
+  .figure-note {
+    display: none;
+  }
+
+  .configs th,
+  .configs td {
+    padding-inline: 8px;
   }
 }
 

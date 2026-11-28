@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { decimalsFor, dollarTicks, heightPercent, labelledColumns, niceScale } from "./chart";
+import {
+  decimalsFor,
+  dollarTicks,
+  heightPercent,
+  labelledColumns,
+  niceRange,
+  niceScale,
+  position,
+} from "./chart";
 
 describe("niceScale", () => {
   it("covers the largest value with round steps from zero", () => {
@@ -46,6 +54,31 @@ describe("tick labels", () => {
     expect(labels[0]).toBe("$0");
     expect(new Set(labels).size).toBe(labels.length);
     expect(labels.at(-1)).toBe(`$${scale.max.toFixed(decimalsFor(scale.ticks[1] ?? 0))}`);
+  });
+});
+
+describe("an axis that need not start at zero", () => {
+  it("rounds both ends outwards", () => {
+    const accuracy = niceRange(0.906, 0.99);
+    expect(accuracy.min).toBeCloseTo(0.9, 9);
+    expect(accuracy.max).toBeGreaterThanOrEqual(0.99);
+    expect(accuracy.ticks.length).toBeLessThanOrEqual(7);
+    const saving = niceRange(-0.15, 1);
+    expect(saving.min).toBeCloseTo(-0.25, 9);
+    expect(saving.max).toBeCloseTo(1, 9);
+  });
+
+  it("copes with a single value", () => {
+    const { min, max, ticks } = niceRange(3, 3);
+    expect(max).toBeGreaterThan(min);
+    expect(ticks.length).toBeGreaterThan(1);
+  });
+
+  it("places values between the ends", () => {
+    expect(position(0.95, 0.9, 1)).toBeCloseTo(0.5, 9);
+    expect(position(0.5, 0.9, 1)).toBe(0);
+    expect(position(2, 0.9, 1)).toBe(1);
+    expect(position(1, 1, 1)).toBe(0);
   });
 });
 

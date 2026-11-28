@@ -21,6 +21,23 @@ export function niceScale(largest: number, { whole = false, intervals = 4 } = {}
   return { max: count * step, ticks };
 }
 
+/** Round tick values around [`low`, `high`] for an axis that need not start at zero. */
+export function niceRange(low: number, high: number, intervals = 5): Scale & { min: number } {
+  const span = high > low ? high - low : 1;
+  const rough = span / intervals;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step = NICE.map((n) => n * magnitude).find((s) => s >= rough * (1 - 1e-9)) ?? 10 * magnitude;
+  const first = Math.floor(low / step + 1e-9);
+  const last = Math.max(first + 1, Math.ceil(high / step - 1e-9));
+  const ticks = Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
+  return { min: first * step, max: last * step, ticks };
+}
+
+/** Where `value` sits between `min` and `max`, from 0 to 1, clamped. */
+export function position(value: number, min: number, max: number): number {
+  return Math.min(1, Math.max(0, (value - min) / (max - min || 1)));
+}
+
 /** Decimal places needed to write multiples of `step` exactly. */
 export function decimalsFor(step: number): number {
   for (let places = 0; places < 12; places += 1) {

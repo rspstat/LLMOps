@@ -30,6 +30,16 @@ npm run build     # dist 생성 (게이트웨이가 / 로 서빙)
 - **다크/라이트 모드**: 기본은 다크이고 오른쪽 위 토글로 바꾼다(선택은 이 브라우저에만 기억).
 - **움직임**: 요청을 기다리는 동안의 진행 표시(`입력 가드 → 라우터 → 모델 → 출력 가드 → 응답`)와 짧은 전환만 있다. 답과 숫자는 바로 보인다. OS에서 "동작 줄이기"를 켜 두면 꺼진다.
 
+## 평가 결과
+
+저장소의 `src/data/evaluations.json`을 그대로 보여 주는 탭이다. **키가 필요 없고 게이트웨이나 모델을 부르지 않는다.** 설정별 비교(보류), 임계값에 따른 절감·정확도 곡선(개발용), 판정기 비교, 입력 가드 탐지율과 주의할 점이 있다. 파일은 손으로 고치지 않고 백엔드에서 다시 만든다(원자료인 평가 캐시와 분류기 가중치는 커밋하지 않으므로 그것이 있는 PC에서만 된다).
+
+```bash
+cd code/backend
+uv run --group train python -m evals.summary          # 다시 만들기 (모델 API 호출 없음)
+uv run --group train python -m evals.summary --check  # 커밋한 파일과 같은지 확인
+```
+
 ## 디자인
 
 Vercel의 [Geist 디자인 시스템](https://vercel.com/geist/colors)의 방식(검정 바탕, 1px 테두리, 작은 모서리, 흑백 위주, 의미가 있는 곳에만 색)을 참고했다. 색 값은 직접 정한 것이고 Vercel의 로고·이름·문구는 쓰지 않는다. 색은 `src/style.css` 맨 위의 변수로 관리하며, 글자색은 두 테마의 바탕에서 대비 4.5:1 이상이 되게 골랐다.
@@ -55,12 +65,13 @@ Vercel의 [Geist 디자인 시스템](https://vercel.com/geist/colors)의 방식
 | `src/trace.ts` | `/v1/traces/{id}` 읽기와 단계 설명 문구 |
 | `src/dashboard.ts` | `/v1/dashboard` 읽기, 시각·차단 사유 문구 |
 | `src/chart.ts` | 그래프의 눈금·축 글자·막대 높이 계산 |
+| `src/evaluations.ts`, `src/data/` | 평가 결과 파일의 모양, 이름과 표시 형식. 파일 모양이 달라지면 타입 검사가 실패한다 |
 | `src/theme.ts`, `src/hooks/` | 테마 선택과 기억 |
 | `src/components/` | 화면 컴포넌트 |
 | `src/style.css` | 다크/라이트 테마 변수와 모든 화면 스타일 |
 | `public/theme-init.js` | 첫 화면이 깜빡이지 않도록 먼저 실행되는 테마 스크립트 |
 
-순수 로직(`api`, `summary`, `pipeline`, `trace`, `dashboard`, `chart`, `theme`, 마크다운 처리)은 vitest로 테스트한다. 컴포넌트 렌더링 테스트 라이브러리는 쓰지 않는다.
+순수 로직(`api`, `summary`, `pipeline`, `trace`, `dashboard`, `chart`, `evaluations`, `theme`, 마크다운 처리)은 vitest로 테스트한다. 컴포넌트 렌더링 테스트 라이브러리는 쓰지 않고, 마크다운과 평가 결과 화면만 정적 렌더링 결과를 확인한다.
 
 ## 보안과 접근성
 

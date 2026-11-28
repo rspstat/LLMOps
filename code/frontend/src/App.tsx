@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { sendChat } from "./api";
 import Dashboard from "./components/Dashboard";
+import Evaluations from "./components/Evaluations";
 import HistoryTable from "./components/HistoryTable";
 import { LogoMark } from "./components/Icons";
 import KeyField from "./components/KeyField";
@@ -15,11 +16,12 @@ import type { Scenario } from "./scenarios";
 import { summarize } from "./summary";
 import type { HistoryEntry } from "./types";
 
-type View = "playground" | "dashboard";
+type View = "playground" | "dashboard" | "evaluations";
 
 const VIEWS: [View, string][] = [
   ["playground", "요청 보내기"],
   ["dashboard", "대시보드"],
+  ["evaluations", "평가 결과"],
 ];
 
 export default function App() {
@@ -117,6 +119,8 @@ export default function App() {
         <div hidden={view !== "dashboard"}>
           <Dashboard active={view === "dashboard"} apiKey={apiKey} reload={reload} />
         </div>
+
+        {view === "evaluations" && <Evaluations />}
       </main>
     </>
   );
