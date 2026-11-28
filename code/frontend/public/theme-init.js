@@ -5,14 +5,7 @@
   try {
     stored = window.localStorage.getItem("llmops-theme");
   } catch (e) {
-    // storage can be blocked (private windows, site data off): fall back to the system setting
+    // storage can be blocked (private windows, site data off): use the default
   }
-  var dark = false;
-  try {
-    dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  } catch (e) {
-    // no matchMedia: stay light
-  }
-  var theme = stored === "light" || stored === "dark" ? stored : dark ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-theme", stored === "light" ? "light" : "dark");
 })();

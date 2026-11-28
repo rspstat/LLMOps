@@ -33,9 +33,9 @@ const COMPONENTS: Components = {
 
 const PLUGINS = [remarkGfm];
 
-export default function Markdown({ text, typing = false }: { text: string; typing?: boolean }) {
+export default function Markdown({ text }: { text: string }) {
   return (
-    <div className={typing ? "markdown typing" : "markdown"}>
+    <div className="markdown">
       <ReactMarkdown remarkPlugins={PLUGINS} components={COMPONENTS}>
         {text}
       </ReactMarkdown>

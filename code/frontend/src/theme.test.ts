@@ -3,16 +3,12 @@ import script from "../public/theme-init.js?raw";
 import { nextTheme, readStoredTheme, resolveTheme, storeTheme, THEME_STORAGE_KEY } from "./theme";
 
 describe("resolveTheme", () => {
-  it("lets a saved choice win over the system setting", () => {
-    expect(resolveTheme("light", true)).toBe("light");
-    expect(resolveTheme("dark", false)).toBe("dark");
-  });
-
-  it("follows the system when nothing valid is saved", () => {
-    expect(resolveTheme(null, true)).toBe("dark");
-    expect(resolveTheme(null, false)).toBe("light");
-    expect(resolveTheme("sepia", true)).toBe("dark");
-    expect(resolveTheme("", false)).toBe("light");
+  it("is dark unless the viewer chose light", () => {
+    expect(resolveTheme(null)).toBe("dark");
+    expect(resolveTheme("dark")).toBe("dark");
+    expect(resolveTheme("light")).toBe("light");
+    expect(resolveTheme("sepia")).toBe("dark");
+    expect(resolveTheme("")).toBe("dark");
   });
 
   it("toggles between the two themes", () => {
@@ -30,10 +26,10 @@ describe("theme storage", () => {
     };
 
     expect(readStoredTheme(storage)).toBeNull();
-    storeTheme("dark", storage);
+    storeTheme("light", storage);
 
-    expect(data.get(THEME_STORAGE_KEY)).toBe("dark");
-    expect(readStoredTheme(storage)).toBe("dark");
+    expect(data.get(THEME_STORAGE_KEY)).toBe("light");
+    expect(readStoredTheme(storage)).toBe("light");
   });
 
   it("survives blocked storage instead of throwing", () => {
@@ -55,15 +51,7 @@ describe("theme storage", () => {
 // public/theme-init.js runs before the page paints and cannot import resolveTheme, so this runs
 // the real file (imported as raw text) against fake browser globals to keep the two in agreement.
 describe("public/theme-init.js", () => {
-  function themeSetBy({
-    stored,
-    dark,
-    storageThrows = false,
-  }: {
-    stored: string | null;
-    dark: boolean;
-    storageThrows?: boolean;
-  }): string | null {
+  function themeSetBy(stored: string | null, storageThrows = false): string | null {
     let applied: string | null = null;
     const fakeWindow = {
       localStorage: {
@@ -72,7 +60,6 @@ describe("public/theme-init.js", () => {
           return key === THEME_STORAGE_KEY ? stored : null;
         },
       },
-      matchMedia: () => ({ matches: dark }),
     };
     const fakeDocument = {
       documentElement: { setAttribute: (_name: string, value: string) => (applied = value) },
@@ -83,18 +70,13 @@ describe("public/theme-init.js", () => {
     return applied;
   }
 
-  it("agrees with resolveTheme for every combination", () => {
-    for (const stored of [null, "light", "dark", "junk"]) {
-      for (const dark of [true, false]) {
-        expect(themeSetBy({ stored, dark }), `${stored} / system dark=${dark}`).toBe(
-          resolveTheme(stored, dark),
-        );
-      }
+  it("agrees with resolveTheme", () => {
+    for (const stored of [null, "light", "dark", "junk", ""]) {
+      expect(themeSetBy(stored), `stored ${stored}`).toBe(resolveTheme(stored));
     }
   });
 
-  it("falls back to the system setting when storage is blocked", () => {
-    expect(themeSetBy({ stored: "light", dark: true, storageThrows: true })).toBe("dark");
-    expect(themeSetBy({ stored: "dark", dark: false, storageThrows: true })).toBe("light");
+  it("is dark when storage is blocked", () => {
+    expect(themeSetBy("light", true)).toBe("dark");
   });
 });

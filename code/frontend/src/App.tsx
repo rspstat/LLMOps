@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { sendChat } from "./api";
 import Dashboard from "./components/Dashboard";
 import HistoryTable from "./components/HistoryTable";
@@ -26,6 +26,7 @@ export default function App() {
   const [theme, toggleTheme] = useTheme();
   const [view, setView] = useState<View>("playground");
   const [apiKey, setApiKey] = useState("");
+  const [reload, setReload] = useState(0); // bumped when Enter in the key field asks for the figures
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
@@ -43,45 +44,48 @@ export default function App() {
     setPending(false);
   }
 
+  function submitKey(event: FormEvent) {
+    event.preventDefault();
+    if (view === "dashboard") setReload((count) => count + 1);
+  }
+
   return (
     <>
-      <div className="backdrop" aria-hidden="true">
-        <span className="blob blob-a" />
-        <span className="blob blob-b" />
-        <span className="blob blob-c" />
-      </div>
-      <main>
-        <header className="top">
-          <div className="brand">
-            <span className="logo">
-              <LogoMark />
-            </span>
-            <div>
-              <h1>
-                <span className="gradient-text">LLMOps Gateway</span>
-              </h1>
-              <p className="muted">
-                질문 하나가 입력 가드 → 라우팅 → 모델 호출 → 출력 가드를 거치는 과정을 보여 줍니다. 경로·사유·p(easy)·
-                비용은 응답 헤더(<code>X-LLMOps-*</code>)에서 읽습니다.
-              </p>
+      <header className="topbar">
+        <div className="container">
+          <div className="topbar-row">
+            <div className="brand">
+              <span className="logo">
+                <LogoMark />
+              </span>
+              LLMOps Gateway
             </div>
+            <form className="keyform" onSubmit={submitKey}>
+              <KeyField value={apiKey} onChange={setApiKey} />
+            </form>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </div>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-        </header>
+          <nav className="tabs" aria-label="화면">
+            {VIEWS.map(([value, label]) => (
+              <button type="button" key={value} aria-pressed={view === value} onClick={() => setView(value)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
 
-        <nav className="segmented views" aria-label="화면">
-          {VIEWS.map(([value, label]) => (
-            <button type="button" key={value} aria-pressed={view === value} onClick={() => setView(value)}>
-              {label}
-            </button>
-          ))}
-        </nav>
-
+      <main className="container">
         {/* Hidden, not removed, so switching tabs keeps what was sent and shown. */}
         <div hidden={view !== "playground"}>
+          <div className="page-head">
+            <div>
+              <h1>요청 보내기</h1>
+              <p>질문 하나가 입력 가드 → 라우팅 → 모델 호출 → 출력 가드를 거치는 과정을 보여 줍니다.</p>
+            </div>
+          </div>
           <div className="grid">
-            <div className="col" style={{ "--i": 0 } as CSSProperties}>
-              <KeyField value={apiKey} onChange={setApiKey} />
+            <div className="col">
               <PromptPanel
                 pending={pending}
                 canSend={apiKey !== ""}
@@ -91,7 +95,7 @@ export default function App() {
                 }
               />
             </div>
-            <div className="col" style={{ "--i": 1 } as CSSProperties}>
+            <div className="col">
               <Pipeline outcome={selected?.outcome ?? null} pending={pending} />
               <ResultCard
                 key={selectedId ?? "none"}
@@ -109,7 +113,7 @@ export default function App() {
         </div>
 
         <div hidden={view !== "dashboard"}>
-          <Dashboard active={view === "dashboard"} apiKey={apiKey} onApiKey={setApiKey} />
+          <Dashboard active={view === "dashboard"} apiKey={apiKey} reload={reload} />
         </div>
       </main>
     </>

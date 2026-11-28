@@ -92,24 +92,20 @@ export const AlertIcon = (props: IconProps) => (
   </Icon>
 );
 
+/** One request splitting into two routes, in the text colour on its opposite. */
 export const LogoMark = (props: IconProps) => (
   <svg viewBox="0 0 32 32" width="1em" height="1em" aria-hidden="true" focusable="false" {...props}>
-    <defs>
-      <linearGradient id="logo-gradient" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" style={{ stopColor: "var(--accent)" }} />
-        <stop offset="1" style={{ stopColor: "var(--accent-2)" }} />
-      </linearGradient>
-    </defs>
-    <rect width="32" height="32" rx="9" fill="url(#logo-gradient)" />
-    <path
-      d="M8 22V10M8 16h6a4 4 0 0 0 4-4v-2M14 16h4a4 4 0 0 1 4 4v2"
-      fill="none"
-      stroke="#fff"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <circle cx="18" cy="9" r="2" fill="#fff" />
-    <circle cx="22" cy="23" r="2" fill="#fff" />
+    <rect width="32" height="32" rx="8" style={{ fill: "var(--text)" }} />
+    <g style={{ stroke: "var(--bg)", fill: "var(--bg)" }}>
+      <path
+        d="M8 22V10M8 16h6a4 4 0 0 0 4-4v-2M14 16h4a4 4 0 0 1 4 4v2"
+        style={{ fill: "none" }}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="18" cy="9" r="2" stroke="none" />
+      <circle cx="22" cy="23" r="2" stroke="none" />
+    </g>
   </svg>
 );

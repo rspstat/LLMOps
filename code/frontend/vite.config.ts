@@ -8,6 +8,10 @@ const gateway = "http://localhost:8000";
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // A font inlined as a data: URL would be blocked by the gateway's Content-Security-Policy.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+  },
   server: {
     proxy: { "/v1": gateway, "/healthz": gateway },
   },

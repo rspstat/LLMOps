@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dollarTicks } from "../chart";
 import {
   blockReasonLabel,
@@ -13,13 +13,12 @@ import {
 } from "../dashboard";
 import { formatCost, formatLatency, formatPercent, formatSaved } from "../format";
 import ColumnChart from "./ColumnChart";
-import KeyField from "./KeyField";
 import RecentRequests from "./RecentRequests";
 
 interface Props {
   active: boolean; // the tab is showing
   apiKey: string;
-  onApiKey: (value: string) => void;
+  reload: number; // changes when the figures are asked for from outside, e.g. Enter in the key field
 }
 
 const OUTCOME_SERIES = [
@@ -49,8 +48,8 @@ function Tiles({ totals }: { totals: Totals }) {
   ];
   return (
     <ul className="summary tiles" aria-label="기간 합계">
-      {tiles.map(([name, value, tone], index) => (
-        <li key={name} data-tone={tone} style={{ "--i": index } as CSSProperties}>
+      {tiles.map(([name, value, tone]) => (
+        <li key={name} data-tone={tone}>
           <span className="summary-value">{value}</span>
           <span className="summary-name">{name}</span>
         </li>
@@ -63,7 +62,7 @@ function Savings({ totals }: { totals: Totals }) {
   const comparable = totals.savedRate !== null;
   const tone = !comparable ? "empty" : totals.savedUsd >= 0 ? "positive" : "negative";
   return (
-    <section className="savings dash-savings" data-tone={tone} aria-labelledby="dash-savings">
+    <section className="savings" data-tone={tone} aria-labelledby="dash-savings">
       <div>
         <h2 id="dash-savings">아낀 금액</h2>
         <p className="savings-value">
@@ -123,7 +122,7 @@ function Charts({ figures }: { figures: Figures }) {
     }));
   const unit = bucketSeconds < 86_400 ? "시간별" : "날짜별";
   return (
-    <>
+    <div className="charts">
       <ColumnChart
         title={`${unit} 요청`}
         mode="stacked"
@@ -142,12 +141,12 @@ function Charts({ figures }: { figures: Figures }) {
         formatTick={dollarTicks}
         note="두 막대는 같은 요청들(비교 가능한 요청)의 비용입니다. 상용 모델이 답한 요청은 두 값이 거의 같습니다."
       />
-    </>
+    </div>
   );
 }
 
 /** Totals over the past requests of the entered key, read from the gateway's traces. */
-export default function Dashboard({ active, apiKey, onApiKey }: Props) {
+export default function Dashboard({ active, apiKey, reload }: Props) {
   const [period, setPeriod] = useState<Period>("24h");
   const [figures, setFigures] = useState<Figures | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -173,20 +172,19 @@ export default function Dashboard({ active, apiKey, onApiKey }: Props) {
     setLoading(false);
   }, [apiKey]);
 
-  // Reload when the tab is opened or the period changes, not on every keystroke in the key field.
+  // Reload when the tab is opened, the period changes or it is asked for, not on every keystroke
+  // in the key field.
   useEffect(() => {
     if (active) void load(period);
-  }, [active, period]);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void load(period);
-  }
+  }, [active, period, reload]);
 
   return (
     <div className="dashboard">
-      <form className="panel dash-controls" onSubmit={submit}>
-        <KeyField value={apiKey} onChange={onApiKey} />
+      <div className="page-head">
+        <div>
+          <h1>대시보드</h1>
+          <p>입력한 키로 보낸 지난 요청입니다.</p>
+        </div>
         <div className="dash-filters">
           <div className="segmented" role="group" aria-label="기간">
             {PERIODS.map((value) => (
@@ -200,15 +198,24 @@ export default function Dashboard({ active, apiKey, onApiKey }: Props) {
               </button>
             ))}
           </div>
-          <button type="submit" className="primary" disabled={apiKey === "" || loading}>
+          <button
+            type="button"
+            className="primary"
+            disabled={apiKey === "" || loading}
+            onClick={() => void load(period)}
+          >
             {loading ? "불러오는 중…" : figures ? "새로고침" : "불러오기"}
           </button>
         </div>
-        <p className="hint">
-          입력한 키로 보낸 요청만 집계합니다. 질문과 답 본문은 보여 주지 않습니다. 인증 실패, 형식 오류,
-          요청 한도 초과로 거절한 요청은 기록되지 않아 빠집니다.
+      </div>
+
+      {!figures && !message && !loading && (
+        <p className="empty-state">
+          {apiKey === ""
+            ? "맨 위에 게이트웨이 키를 입력하고 Enter를 누르면 지난 요청이 표시됩니다."
+            : "불러오기를 누르거나 키 입력칸에서 Enter를 누르세요."}
         </p>
-      </form>
+      )}
 
       {message && (
         <p className="dash-message" role="alert">
@@ -231,6 +238,10 @@ export default function Dashboard({ active, apiKey, onApiKey }: Props) {
           <RecentRequests apiKey={apiKey} requests={figures.recent} />
         </div>
       )}
+
+      <p className="dash-footnote">
+        질문과 답 본문은 보여 주지 않습니다. 인증 실패, 형식 오류, 요청 한도 초과로 거절한 요청은 기록되지 않아 빠집니다.
+      </p>
     </div>
   );
 }

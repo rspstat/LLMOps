@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { CHAT_MAX_TOKENS } from "../api";
-import { useTypewriter } from "../hooks/useTypewriter";
 import { describeReason, formatCost, formatLatency, formatSaved, ROUTE_LABEL } from "../format";
 import type { ChatFailure, ChatSuccess } from "../types";
-import AnimatedNumber from "./AnimatedNumber";
 import Gauge from "./Gauge";
 import { AlertIcon } from "./Icons";
 import Markdown from "./Markdown";
@@ -30,16 +28,6 @@ function Skeleton() {
   );
 }
 
-function Answer({ text }: { text: string }) {
-  const { shown, done } = useTypewriter(text);
-  // `aria-busy` makes a screen reader wait for the finished answer instead of every keystroke.
-  return (
-    <div className="answer rich" aria-busy={!done}>
-      <Markdown text={done ? text : shown} typing={!done} />
-    </div>
-  );
-}
-
 function Success({ outcome }: { outcome: ChatSuccess }) {
   const { info } = outcome;
   return (
@@ -49,7 +37,9 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
       ) : outcome.content === "" ? (
         <p className="answer muted">(빈 답변)</p>
       ) : (
-        <Answer text={outcome.content} />
+        <div className="answer rich">
+          <Markdown text={outcome.content} />
+        </div>
       )}
       {outcome.truncated && (
         <p className="truncated">답이 길이 제한({CHAT_MAX_TOKENS} 토큰)에서 잘렸습니다.</p>
@@ -83,21 +73,16 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
         </Row>
         <Row name="답한 모델">{outcome.model}</Row>
         <Row name="토큰">
-          입력 <AnimatedNumber value={outcome.promptTokens} /> / 출력{" "}
-          <AnimatedNumber value={outcome.completionTokens} />
+          입력 {outcome.promptTokens} / 출력 {outcome.completionTokens}
         </Row>
-        <Row name="비용">
-          {info.costUsd === null ? "-" : <AnimatedNumber value={info.costUsd} format={formatCost} />}
-        </Row>
+        <Row name="비용">{formatCost(info.costUsd)}</Row>
         {info.baselineUsd !== null && info.costUsd !== null && (
           <Row name="아낀 금액">
-            <AnimatedNumber value={info.baselineUsd - info.costUsd} format={formatSaved} />{" "}
+            {formatSaved(info.baselineUsd - info.costUsd)}{" "}
             <span className="muted">(상용만 썼다면 {formatCost(info.baselineUsd)})</span>
           </Row>
         )}
-        <Row name="지연">
-          <AnimatedNumber value={outcome.latencyMs} format={(v) => formatLatency(Math.round(v))} />
-        </Row>
+        <Row name="지연">{formatLatency(outcome.latencyMs)}</Row>
         <Row name="요청 ID">
           <code>{outcome.requestId ?? "-"}</code>
         </Row>
@@ -136,8 +121,8 @@ interface Props {
 }
 
 /** Model output and error messages are untrusted: answers go through `Markdown` (no HTML, no
- *  images), everything else is plain text. Give this
- *  component a new `key` per request so the typing and counting restart. */
+ *  images), everything else is plain text. Give this component a new `key` per request so that an
+ *  opened trace does not carry over. */
 export default function ResultCard({ apiKey, prompt, outcome, pending }: Props) {
   return (
     <section className="panel result" aria-labelledby="result-title" aria-live="polite" aria-busy={pending}>

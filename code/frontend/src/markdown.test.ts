@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Markdown from "./components/Markdown";
 
-const render = (text: string, typing = false) =>
-  renderToStaticMarkup(createElement(Markdown, { text, typing }));
+const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }));
 
 describe("Markdown: what is shown", () => {
   it("renders headings, emphasis and lists as elements", () => {
@@ -42,17 +41,13 @@ describe("Markdown: what is shown", () => {
     );
   });
 
+  // an answer cut off at the token limit can end anywhere
   it.each(["**끝나지 않은", "```py\nx = 1", "| a |\n|---", "[링크](https://exa", ""])(
-    "copes with half-typed text %j",
+    "copes with unfinished text %j",
     (text) => {
-      expect(() => render(text, true)).not.toThrow();
+      expect(() => render(text)).not.toThrow();
     },
   );
-
-  it("marks the block that is still being typed", () => {
-    expect(render("hi", true)).toContain('class="markdown typing"');
-    expect(render("hi")).toContain('class="markdown"');
-  });
 });
 
 describe("Markdown: what untrusted output cannot do", () => {
