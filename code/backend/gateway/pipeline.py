@@ -284,6 +284,11 @@ class Pipeline:
             )
             return None
 
+        detail["finish_reason"] = response.finish_reason
+        # Kept with the request so that savings stay those of the prices in force at the time.
+        baseline = self._baseline_cost(response)
+        if baseline is not None:
+            detail["baseline_cost_usd"] = baseline
         recorder.record(
             "provider",
             "ok",
@@ -292,6 +297,6 @@ class Pipeline:
             completion_tokens=response.completion_tokens,
             cost_usd=price.cost(response.prompt_tokens, response.completion_tokens),
             latency_ms=_elapsed_ms(start),
-            detail={**detail, "finish_reason": response.finish_reason},
+            detail=detail,
         )
         return response

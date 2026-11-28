@@ -105,6 +105,10 @@ def test_baseline_cost_shows_what_the_small_answer_saved(settings, trace_store, 
     assert baseline == pytest.approx(usage["prompt_tokens"] + 2 * usage["completion_tokens"])
     actual = float(response.headers["X-LLMOps-Cost-USD"])
     assert actual < baseline * 1e-5  # the small model cost almost nothing next to the baseline
+    # The same figure stays in the trace, for totals over past requests.
+    events = trace_store.get(response.headers["X-Request-ID"])
+    [provider] = [e for e in events if e.stage == "provider"]
+    assert provider.detail["baseline_cost_usd"] == pytest.approx(baseline)
 
 
 def test_baseline_is_omitted_when_no_frontier_price_is_set(settings, trace_store, auth_headers):
@@ -113,6 +117,8 @@ def test_baseline_is_omitted_when_no_frontier_price_is_set(settings, trace_store
 
     assert response.status_code == 200
     assert "X-LLMOps-Baseline-Cost-USD" not in response.headers
+    events = trace_store.get(response.headers["X-Request-ID"])
+    assert all("baseline_cost_usd" not in e.detail for e in events)
 
 
 def test_injection_is_blocked_and_never_reaches_a_provider(settings, trace_store, auth_headers):
@@ -154,6 +160,9 @@ def test_failed_small_model_fails_over_to_the_frontier_model(settings, trace_sto
         ("output_guard", "allow"),
     ]
     assert events[2].detail["fallback"] is False and "simulated outage" in events[2].detail["error"]
+    # Only the attempt that answered has something to compare against.
+    assert "baseline_cost_usd" not in events[2].detail
+    assert events[3].detail["baseline_cost_usd"] == pytest.approx(events[3].cost_usd)
     assert events[3].detail["fallback"] is True
     assert events[3].detail["provider"] == "frontier"
     # The answer is billed at the frontier price, not the small one the router had picked.
