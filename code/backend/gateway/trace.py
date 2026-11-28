@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -14,8 +14,13 @@ SQLITE_URL_PREFIX = "sqlite:///"
 logger = logging.getLogger("llmops.trace")
 
 
+def utc_iso(moment: datetime) -> str:
+    """The form `created_at` is stored in. Same width every time, so text order is time order."""
+    return moment.astimezone(UTC).isoformat(timespec="microseconds")
+
+
 def _now_iso() -> str:
-    return datetime.now(UTC).isoformat()
+    return utc_iso(datetime.now(UTC))
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +60,14 @@ class TraceRecorder:
         return event
 
 
+@dataclass(frozen=True, slots=True)
+class RequestWindow:
+    """Some of one client's requests since a point in time."""
+
+    requests: list[list[TraceEvent]]  # newest first; the events of each ordered by `seq`
+    truncated: bool  # there were more than asked for, and the older ones are left out
+
+
 class TraceStore(Protocol):
     """Persistence for trace events. Implementations must be safe to call from worker threads."""
 
@@ -63,6 +76,18 @@ class TraceStore(Protocol):
     def get(self, request_id: str) -> list[TraceEvent]:
         """All events of a request ordered by `seq`; empty list if unknown."""
         ...
+
+    def requests_since(self, client: str, since: str, limit: int) -> RequestWindow:
+        """The client's newest `limit` requests whose first event is at `since` or later.
+
+        `since` is in the form of `utc_iso`.
+        """
+        ...
+
+
+def client_of(event: TraceEvent) -> str | None:
+    """The name of the key that made the request, as recorded on its first event."""
+    return event.detail.get("api_key")
 
 
 # Column types are deliberately portable (TEXT / INTEGER / DOUBLE PRECISION, composite primary
@@ -89,6 +114,17 @@ CREATE TABLE IF NOT EXISTS trace_events (
 COLUMNS = (
     "request_id, seq, stage, decision, confidence, model, prompt_tokens, completion_tokens, "
     "cost_usd, latency_ms, detail_json, created_at"
+)
+
+# For `requests_since`: one small index entry per request. Same statement on both databases.
+FIRST_EVENT_INDEX = (
+    "CREATE INDEX IF NOT EXISTS trace_events_first_by_time ON trace_events (created_at) "
+    "WHERE seq = 0"
+)
+# `{mark}` is the driver's parameter placeholder.
+FIRST_EVENTS_SINCE = (
+    f"SELECT {COLUMNS} FROM trace_events WHERE seq = 0 AND created_at >= {{mark}} "
+    "ORDER BY created_at DESC, request_id DESC"
 )
 
 
@@ -127,14 +163,45 @@ def event_from_row(r: Sequence, loads: Callable[[str], Any] = json.loads) -> Tra
     )
 
 
+def pick_requests(first_events: Iterable[Sequence], client: str, limit: int) -> tuple[list, bool]:
+    """From the rows of first events, newest first: the ids of the client's newest `limit`
+    requests, and whether it has more than that.
+
+    The owner sits inside the JSON detail, which the two databases query differently, so it is
+    compared here. Reading stops as soon as the answer is known.
+    """
+    ids: list[str] = []
+    for row in first_events:
+        event = event_from_row(row)
+        if client_of(event) != client:
+            continue
+        if len(ids) == limit:
+            return ids, True
+        ids.append(event.request_id)
+    return ids, False
+
+
+def group_requests(request_ids: Sequence[str], rows: Iterable[Sequence]) -> list[list[TraceEvent]]:
+    """Event rows in any order, as one list per request in the order of `request_ids`."""
+    grouped: dict[str, list[TraceEvent]] = {request_id: [] for request_id in request_ids}
+    for row in rows:
+        event = event_from_row(row)
+        grouped[event.request_id].append(event)
+    return [sorted(events, key=lambda e: e.seq) for events in grouped.values()]
+
+
 class SqliteTraceStore:
     """File-backed SQLite store. Opens a short-lived connection per call, so it is thread-safe."""
+
+    # SQLite limits the number of parameters in one statement.
+    _IDS_PER_QUERY = 500
 
     def __init__(self, path: str | Path) -> None:
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as conn, conn:
             conn.execute(SCHEMA)
+            conn.execute(FIRST_EVENT_INDEX)
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path, timeout=10)
@@ -153,6 +220,19 @@ class SqliteTraceStore:
             )
             rows = cursor.fetchall()
         return [event_from_row(r) for r in rows]
+
+    def requests_since(self, client: str, since: str, limit: int) -> RequestWindow:
+        rows: list = []
+        with closing(self._connect()) as conn:
+            first_events = conn.execute(FIRST_EVENTS_SINCE.format(mark="?"), (since,))
+            ids, truncated = pick_requests(first_events, client, limit)
+            first_events.close()
+            for start in range(0, len(ids), self._IDS_PER_QUERY):
+                chunk = ids[start : start + self._IDS_PER_QUERY]
+                marks = ", ".join("?" * len(chunk))
+                query = f"SELECT {COLUMNS} FROM trace_events WHERE request_id IN ({marks})"
+                rows += conn.execute(query, chunk).fetchall()
+        return RequestWindow(group_requests(ids, rows), truncated)
 
 
 async def flush_trace(store: TraceStore, recorder: TraceRecorder) -> None:

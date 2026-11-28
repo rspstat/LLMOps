@@ -8,7 +8,7 @@ error messages, and everything that would help someone tune an attack against th
 from collections.abc import Sequence
 from typing import Any
 
-from gateway.trace import TraceEvent
+from gateway.trace import TraceEvent, client_of
 
 _DETAIL_FIELDS = frozenset(
     {
@@ -55,4 +55,4 @@ def public_event(event: TraceEvent) -> dict[str, Any]:
 
 def owned_by(events: Sequence[TraceEvent], client: str) -> bool:
     """The first event of every request records which key made it."""
-    return bool(events) and events[0].detail.get("api_key") == client
+    return bool(events) and client_of(events[0]) == client

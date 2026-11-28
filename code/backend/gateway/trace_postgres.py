@@ -3,7 +3,18 @@
 import json
 from collections.abc import Sequence
 
-from gateway.trace import COLUMNS, SCHEMA, TraceEvent, event_from_row, event_to_row
+from gateway.trace import (
+    COLUMNS,
+    FIRST_EVENT_INDEX,
+    FIRST_EVENTS_SINCE,
+    SCHEMA,
+    RequestWindow,
+    TraceEvent,
+    event_from_row,
+    event_to_row,
+    group_requests,
+    pick_requests,
+)
 
 _INSTALL_HINT = "a postgresql:// DATABASE_URL needs the driver: `uv sync --group postgres`"
 
@@ -24,6 +35,7 @@ class PostgresTraceStore:
         self._url = url
         with self._connect() as conn:
             conn.execute(SCHEMA)
+            conn.execute(FIRST_EVENT_INDEX)
 
     def _connect(self):
         # UTF-8 on the wire whatever the server's default is; prompts may be Korean.
@@ -40,3 +52,15 @@ class PostgresTraceStore:
         with self._connect() as conn:
             rows = conn.execute(statement, (request_id,)).fetchall()
         return [event_from_row(row, json.loads) for row in rows]
+
+    def requests_since(self, client: str, since: str, limit: int) -> RequestWindow:
+        rows: list = []
+        with self._connect() as conn:
+            # A named (server-side) cursor, so that stopping early does not fetch the whole window.
+            with conn.cursor(name="first_events") as first_events:
+                first_events.execute(FIRST_EVENTS_SINCE.format(mark="%s"), (since,))
+                ids, truncated = pick_requests(first_events, client, limit)
+            if ids:
+                query = f"SELECT {COLUMNS} FROM trace_events WHERE request_id = ANY(%s)"
+                rows = conn.execute(query, (ids,)).fetchall()
+        return RequestWindow(group_requests(ids, rows), truncated)

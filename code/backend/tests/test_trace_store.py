@@ -1,13 +1,23 @@
 import sqlite3
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
 from gateway.app import create_app
 from gateway.settings import Settings
-from gateway.trace import SqliteTraceStore, TraceEvent, TraceRecorder, create_trace_store
+from gateway.trace import (
+    FIRST_EVENTS_SINCE,
+    RequestWindow,
+    SqliteTraceStore,
+    TraceEvent,
+    TraceRecorder,
+    create_trace_store,
+    utc_iso,
+)
 
 
 @pytest.fixture(scope="session")
@@ -108,6 +118,82 @@ def test_concurrent_writers_do_not_lose_events(store):
     assert all(len(store.get(f"req-{i}")) == 1 for i in range(40))
 
 
+# --- a client's requests over a period -------------------------------------------------------
+
+NOON = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
+
+
+def at(minutes: float) -> str:
+    return utc_iso(NOON + timedelta(minutes=minutes))
+
+
+def write_request(store, request_id: str, client: str | None, minutes: float) -> None:
+    detail = {} if client is None else {"api_key": client}
+    store.write_many(
+        [
+            make_event(request_id, 0, detail=detail, created_at=at(minutes)),
+            make_event(request_id, 1, stage="router", decision="small", created_at=at(minutes)),
+        ]
+    )
+
+
+def ids_of(window) -> list[str]:
+    return [events[0].request_id for events in window.requests]
+
+
+def test_requests_since_returns_the_clients_requests_newest_first(store):
+    write_request(store, "old", "alice", 1)
+    write_request(store, "bobs", "bob", 2)
+    write_request(store, "new", "alice", 3)
+    write_request(store, "before-clients-were-recorded", None, 4)
+    window = store.requests_since("alice", at(0), limit=10)
+    assert ids_of(window) == ["new", "old"]
+    assert [[e.stage for e in events] for events in window.requests] == [["guard", "router"]] * 2
+    assert window.truncated is False
+
+
+def test_requests_since_includes_the_boundary_and_leaves_out_earlier_ones(store):
+    write_request(store, "before", "alice", -0.001)
+    write_request(store, "boundary", "alice", 0)
+    write_request(store, "after", "alice", 0.001)
+    assert ids_of(store.requests_since("alice", at(0), limit=10)) == ["after", "boundary"]
+
+
+def test_requests_since_cuts_at_the_limit_and_says_so(store):
+    for i in range(5):
+        write_request(store, f"a{i}", "alice", i)
+        write_request(store, f"b{i}", "bob", i + 0.5)  # others do not use up the limit
+    cut = store.requests_since("alice", at(0), limit=3)
+    assert ids_of(cut) == ["a4", "a3", "a2"] and cut.truncated is True
+    exact = store.requests_since("alice", at(0), limit=5)
+    assert len(exact.requests) == 5 and exact.truncated is False
+
+
+def test_requests_since_with_nothing_to_show(store):
+    assert store.requests_since("alice", at(0), limit=10) == RequestWindow([], False)
+    write_request(store, "bobs", "bob", 1)
+    assert store.requests_since("alice", at(0), limit=10) == RequestWindow([], False)
+
+
+def test_requests_since_reads_more_requests_than_fit_in_one_query(store):
+    events = []
+    for i in range(1100):
+        detail = {"api_key": "alice"}
+        events.append(make_event(f"r{i:04}", 0, detail=detail, created_at=at(i / 100)))
+        events.append(make_event(f"r{i:04}", 1, stage="router", created_at=at(i / 100)))
+    store.write_many(events)
+    window = store.requests_since("alice", at(0), limit=2000)
+    assert ids_of(window) == [f"r{i:04}" for i in reversed(range(1100))]
+    assert all(len(events) == 2 for events in window.requests)
+
+
+def test_stored_times_have_a_fixed_width_even_on_a_whole_second():
+    assert utc_iso(NOON) == "2026-11-28T12:00:00.000000+00:00"
+    korea = timezone(timedelta(hours=9))
+    assert utc_iso(NOON.astimezone(korea)) == utc_iso(NOON)
+    assert len(make_event().created_at) == len(utc_iso(NOON))
+
+
 # --- SQLite specifics ----------------------------------------------------------------------
 
 
@@ -120,6 +206,21 @@ def test_data_persists_across_store_instances(tmp_path):
 def test_creates_missing_parent_directory(tmp_path):
     SqliteTraceStore(tmp_path / "nested" / "dir" / "t.sqlite3")
     assert (tmp_path / "nested" / "dir" / "t.sqlite3").exists()
+
+
+def test_a_database_made_before_the_index_gets_it_and_keeps_its_rows(tmp_path):
+    path = tmp_path / "old.sqlite3"
+    SqliteTraceStore(path).write_many([make_event()])
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("DROP INDEX trace_events_first_by_time")
+    assert len(SqliteTraceStore(path).get("req-1")) == 1
+    with closing(sqlite3.connect(path)) as conn:
+        indexes = [row[1] for row in conn.execute("PRAGMA index_list(trace_events)")]
+        plan = conn.execute(
+            "EXPLAIN QUERY PLAN " + FIRST_EVENTS_SINCE.format(mark="?"), ("2026",)
+        ).fetchall()
+    assert "trace_events_first_by_time" in indexes
+    assert any("trace_events_first_by_time" in row[3] for row in plan)
 
 
 # --- recorder and factory ------------------------------------------------------------------
