@@ -97,13 +97,15 @@ export default function App() {
             </div>
             <div className="col">
               <Pipeline outcome={selected?.outcome ?? null} pending={pending} />
-              <ResultCard
-                key={selectedId ?? "none"}
-                apiKey={apiKey}
-                prompt={selected?.prompt ?? null}
-                outcome={selected?.outcome ?? null}
-                pending={pending}
-              />
+              <div className="result-slot">
+                <ResultCard
+                  key={selectedId ?? "none"}
+                  apiKey={apiKey}
+                  prompt={selected?.prompt ?? null}
+                  outcome={selected?.outcome ?? null}
+                  pending={pending}
+                />
+              </div>
             </div>
           </div>
 

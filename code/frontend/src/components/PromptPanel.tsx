@@ -14,7 +14,7 @@ export default function PromptPanel({ pending, canSend, onSend, onScenario }: Pr
   const ready = canSend && !pending && prompt.trim() !== "";
 
   return (
-    <section className="panel" aria-labelledby="prompt-title">
+    <section className="panel prompt-panel" aria-labelledby="prompt-title">
       <h2 id="prompt-title">질문 보내기</h2>
       <label className="field">
         <span className="field-label">질문</span>

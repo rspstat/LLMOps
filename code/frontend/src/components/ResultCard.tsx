@@ -127,19 +127,22 @@ export default function ResultCard({ apiKey, prompt, outcome, pending }: Props) 
   return (
     <section className="panel result" aria-labelledby="result-title" aria-live="polite" aria-busy={pending}>
       <h2 id="result-title">결과</h2>
-      {pending ? (
-        <Skeleton />
-      ) : outcome === null || prompt === null ? (
-        <p className="hint">질문을 보내면 게이트웨이가 무엇을 했는지 여기에 표시됩니다.</p>
-      ) : (
-        <div className={outcome.ok ? "result-body" : "result-body failed"}>
-          <p className="prompt-echo">{prompt.trim() === "" ? "(공백 입력)" : prompt}</p>
-          {outcome.ok ? <Success outcome={outcome} /> : <Failure outcome={outcome} />}
-          {hasTrace(outcome) && outcome.requestId && apiKey !== "" && (
-            <TracePanel apiKey={apiKey} requestId={outcome.requestId} />
-          )}
-        </div>
-      )}
+      {/* scrolls on wide screens; focusable so that the keyboard can scroll it too */}
+      <div className="result-scroll" tabIndex={0} role="group" aria-labelledby="result-title">
+        {pending ? (
+          <Skeleton />
+        ) : outcome === null || prompt === null ? (
+          <p className="hint">질문을 보내면 게이트웨이가 무엇을 했는지 여기에 표시됩니다.</p>
+        ) : (
+          <div className={outcome.ok ? "result-body" : "result-body failed"}>
+            <p className="prompt-echo">{prompt.trim() === "" ? "(공백 입력)" : prompt}</p>
+            {outcome.ok ? <Success outcome={outcome} /> : <Failure outcome={outcome} />}
+            {hasTrace(outcome) && outcome.requestId && apiKey !== "" && (
+              <TracePanel apiKey={apiKey} requestId={outcome.requestId} />
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
