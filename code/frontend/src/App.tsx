@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { sendChat } from "./api";
+import Dashboard from "./components/Dashboard";
 import HistoryTable from "./components/HistoryTable";
 import { LogoMark } from "./components/Icons";
 import KeyField from "./components/KeyField";
@@ -14,8 +15,16 @@ import type { Scenario } from "./scenarios";
 import { summarize } from "./summary";
 import type { HistoryEntry } from "./types";
 
+type View = "playground" | "dashboard";
+
+const VIEWS: [View, string][] = [
+  ["playground", "요청 보내기"],
+  ["dashboard", "대시보드"],
+];
+
 export default function App() {
   const [theme, toggleTheme] = useTheme();
+  const [view, setView] = useState<View>("playground");
   const [apiKey, setApiKey] = useState("");
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -60,33 +69,48 @@ export default function App() {
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </header>
 
-        <div className="grid">
-          <div className="col" style={{ "--i": 0 } as CSSProperties}>
-            <KeyField value={apiKey} onChange={setApiKey} />
-            <PromptPanel
-              pending={pending}
-              canSend={apiKey !== ""}
-              onSend={(prompt) => void submit(prompt, apiKey)}
-              onScenario={(scenario: Scenario) =>
-                void submit(scenario.prompt, scenario.apiKey ?? apiKey)
-              }
-            />
+        <nav className="segmented views" aria-label="화면">
+          {VIEWS.map(([value, label]) => (
+            <button type="button" key={value} aria-pressed={view === value} onClick={() => setView(value)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {/* Hidden, not removed, so switching tabs keeps what was sent and shown. */}
+        <div hidden={view !== "playground"}>
+          <div className="grid">
+            <div className="col" style={{ "--i": 0 } as CSSProperties}>
+              <KeyField value={apiKey} onChange={setApiKey} />
+              <PromptPanel
+                pending={pending}
+                canSend={apiKey !== ""}
+                onSend={(prompt) => void submit(prompt, apiKey)}
+                onScenario={(scenario: Scenario) =>
+                  void submit(scenario.prompt, scenario.apiKey ?? apiKey)
+                }
+              />
+            </div>
+            <div className="col" style={{ "--i": 1 } as CSSProperties}>
+              <Pipeline outcome={selected?.outcome ?? null} pending={pending} />
+              <ResultCard
+                key={selectedId ?? "none"}
+                apiKey={apiKey}
+                prompt={selected?.prompt ?? null}
+                outcome={selected?.outcome ?? null}
+                pending={pending}
+              />
+            </div>
           </div>
-          <div className="col" style={{ "--i": 1 } as CSSProperties}>
-            <Pipeline outcome={selected?.outcome ?? null} pending={pending} />
-            <ResultCard
-              key={selectedId ?? "none"}
-              apiKey={apiKey}
-              prompt={selected?.prompt ?? null}
-              outcome={selected?.outcome ?? null}
-              pending={pending}
-            />
-          </div>
+
+          <SavingsCard summary={summary} />
+          <SummaryBar summary={summary} />
+          <HistoryTable entries={history} selectedId={selectedId} onSelect={setSelectedId} />
         </div>
 
-        <SavingsCard summary={summary} />
-      <SummaryBar summary={summary} />
-        <HistoryTable entries={history} selectedId={selectedId} onSelect={setSelectedId} />
+        <div hidden={view !== "dashboard"}>
+          <Dashboard active={view === "dashboard"} apiKey={apiKey} onApiKey={setApiKey} />
+        </div>
       </main>
     </>
   );

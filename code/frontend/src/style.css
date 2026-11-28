@@ -26,6 +26,12 @@
   --blob-a: rgba(99, 102, 241, 0.34);
   --blob-b: rgba(168, 85, 247, 0.26);
   --blob-c: rgba(56, 189, 248, 0.24);
+  /* chart series: checked for colour-vision separation and contrast on --surface-strong */
+  --series-small: #0b8a63;
+  --series-frontier: #7a3fe0;
+  --series-blocked: #e08a00;
+  --series-failed: #cc202d;
+  --grid: rgba(20, 26, 46, 0.09);
   --font: "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI",
     sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
@@ -60,6 +66,11 @@
   --blob-a: rgba(110, 110, 255, 0.3);
   --blob-b: rgba(190, 120, 255, 0.22);
   --blob-c: rgba(50, 180, 255, 0.16);
+  --series-small: #1fae7e;
+  --series-frontier: #8f6ae8;
+  --series-blocked: #c98f00;
+  --series-failed: #d9455c;
+  --grid: rgba(255, 255, 255, 0.09);
 }
 
 /* ───────────── base ───────────── */
@@ -1147,6 +1158,7 @@ dd {
 
 /* ───────────── history table ───────────── */
 .table-wrap {
+  position: relative; /* keeps hidden labels in far columns from widening the page */
   overflow-x: auto;
 }
 
@@ -1237,6 +1249,393 @@ tbody tr.selected {
 .pill.route-frontier {
   background: var(--frontier-bg);
   color: var(--frontier);
+}
+
+/* ───────────── segmented control: views and periods ───────────── */
+.segmented {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.segmented button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.segmented button:hover {
+  color: var(--text);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.segmented.views {
+  margin-top: 20px;
+}
+
+/* ───────────── dashboard ───────────── */
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.dash-controls .field {
+  max-width: 34rem;
+}
+
+.dash-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.dash-message {
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.dash-message.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.dash-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  transition: opacity 0.2s;
+}
+
+.dash-body[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+/* figures someone asked for should appear at once, not after the page's opening sequence */
+.summary.tiles li {
+  animation-delay: calc(var(--i, 0) * 0.03s);
+}
+
+.summary.tiles .summary-value {
+  font-variant-numeric: normal;
+}
+
+.dash-savings {
+  margin-bottom: 0;
+}
+
+.dash-savings .savings-value {
+  font-size: clamp(2rem, 6vw, 3rem);
+  font-variant-numeric: normal;
+}
+
+.facts {
+  display: grid;
+  gap: 2px;
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+
+.facts dd {
+  text-align: right;
+}
+
+/* ───────────── column charts ───────────── */
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 18px;
+  margin-bottom: 14px;
+}
+
+.chart-head h2 {
+  margin: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.series-small {
+  --series: var(--series-small);
+}
+
+.series-frontier {
+  --series: var(--series-frontier);
+}
+
+.series-blocked {
+  --series: var(--series-blocked);
+}
+
+.series-failed {
+  --series: var(--series-failed);
+}
+
+.swatch,
+.mark,
+.line-key {
+  background: var(--series);
+}
+
+.plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 16px 12px 6px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+}
+
+/* as wide as the longest tick label, which the component passes in as --chars */
+.y-axis {
+  position: relative;
+  width: calc(var(--chars) * 1ch);
+  height: 160px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.y-axis span {
+  position: absolute;
+  right: 0;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(50%);
+}
+
+.plot-area {
+  position: relative;
+  display: flex;
+  height: 160px;
+  margin-bottom: 20px; /* room for the time labels */
+}
+
+.gridline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--grid);
+}
+
+.gridline.base {
+  background: var(--border-strong);
+}
+
+.column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border-radius: 6px 6px 0 0;
+}
+
+.column.active {
+  background: var(--row-hover);
+}
+
+.marks {
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  padding: 0 1px;
+}
+
+.column.stacked .marks {
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 2px;
+}
+
+.column.grouped .marks {
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.mark {
+  flex: 0 0 auto;
+  min-height: 2px;
+}
+
+.mark.zero {
+  min-height: 0;
+}
+
+.mark.cap {
+  border-radius: 4px 4px 0 0;
+}
+
+.column.stacked .mark {
+  width: min(24px, 70%);
+}
+
+.column.grouped .mark {
+  flex: 1 1 0;
+  max-width: 14px;
+}
+
+.x-label {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tooltip {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) + 14px);
+  z-index: 2;
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-strong);
+  box-shadow: var(--shadow);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip.left {
+  left: auto;
+  right: calc(100% - var(--at) + 14px);
+}
+
+.tooltip > span {
+  color: var(--muted);
+}
+
+.tooltip b {
+  color: var(--text);
+}
+
+.line-key {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 7px;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.chart-table {
+  margin-top: 10px;
+  font-size: 0.88rem;
+}
+
+.chart-table summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chart-note {
+  margin-top: 10px;
+}
+
+/* tables whose rows cannot be selected */
+table.plain tbody tr,
+table.plain tbody tr:hover {
+  cursor: default;
+  background: none;
+}
+
+.recent caption {
+  padding-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: left;
+}
+
+button.disclose {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+button.disclose::before {
+  content: "▸";
+  color: var(--accent);
+  transition: transform 0.2s var(--ease);
+}
+
+button.disclose[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+button.disclose:hover {
+  color: var(--accent);
+}
+
+table.plain tbody tr.detail > td {
+  white-space: normal;
+}
+
+table.plain tbody tr.detail .trace {
+  margin-top: 0;
+}
+
+.pill.held {
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
 /* ───────────── keyframes ───────────── */
@@ -1419,6 +1818,10 @@ tbody tr.selected {
 
   .gauge-track {
     width: 96px;
+  }
+
+  .x-label.minor {
+    display: none;
   }
 }
 

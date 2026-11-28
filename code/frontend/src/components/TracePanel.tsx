@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatCost, formatLatency } from "../format";
 import { describeStep, fetchTrace, stageLabel, type TraceResult } from "../trace";
 
 interface Props {
   apiKey: string;
   requestId: string;
+  autoLoad?: boolean; // load as soon as it appears, for callers that already asked with a button
 }
 
 /** The recorded stages of one request, loaded when asked for. */
-export default function TracePanel({ apiKey, requestId }: Props) {
+export default function TracePanel({ apiKey, requestId, autoLoad = false }: Props) {
   const [result, setResult] = useState<TraceResult | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -17,6 +18,10 @@ export default function TracePanel({ apiKey, requestId }: Props) {
     setResult(await fetchTrace(apiKey, requestId));
     setLoading(false);
   }
+
+  useEffect(() => {
+    if (autoLoad) void load();
+  }, []);
 
   if (result?.ok) {
     return (
