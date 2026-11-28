@@ -1,10 +1,11 @@
 import asyncio
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from gateway.auth import require_api_key, require_quota
+from gateway.dashboard import Period, load_dashboard
 from gateway.pipeline import Blocked, Completed, ProviderUnavailableError
 from gateway.schemas import ChatCompletionRequest, error_body
 from gateway.streaming import sse_events
@@ -70,6 +71,22 @@ async def get_trace(
                 {"request_id": request_id, "events": [public_event(e) for e in events]}
             )
     raise HTTPException(status_code=404, detail="Unknown request id")
+
+
+@router.get("/v1/dashboard")
+async def get_dashboard(
+    request: Request,
+    period: Period = "24h",
+    utc_offset_minutes: int = Query(0, ge=-14 * 60, le=14 * 60),
+    client: str = Depends(require_api_key),
+) -> JSONResponse:
+    """Totals and the latest requests of the caller's own key. Reading does not use the quota."""
+    if not request.app.state.settings.trace_api_enabled:
+        raise HTTPException(status_code=404, detail="The trace API is disabled")
+    body = await asyncio.to_thread(
+        load_dashboard, request.app.state.trace_store, client, period, utc_offset_minutes
+    )
+    return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/v1/chat/completions")
