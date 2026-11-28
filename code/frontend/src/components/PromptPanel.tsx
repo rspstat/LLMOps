@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SCENARIOS, type Scenario } from "../scenarios";
 import { SendIcon } from "./Icons";
 
@@ -11,31 +11,48 @@ interface Props {
 
 export default function PromptPanel({ pending, canSend, onSend, onScenario }: Props) {
   const [prompt, setPrompt] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
   const ready = canSend && !pending && prompt.trim() !== "";
 
   return (
     <section className="panel prompt-panel" aria-labelledby="prompt-title">
       <h2 id="prompt-title">질문 보내기</h2>
-      <label className="field">
-        <span className="field-label">질문</span>
-        <textarea
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && ready) {
-              onSend(prompt);
-            }
+      <div className="field">
+        <label className="field-label" htmlFor="prompt">
+          질문
+        </label>
+        {/* one box holding the text and, bottom right, the send button */}
+        <div
+          className="composer"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) field.current?.focus();
           }}
-          rows={4}
-          placeholder="무엇이든 물어보세요 (Ctrl+Enter로 전송)"
-        />
-      </label>
-      <button type="button" className="primary" disabled={!ready} onClick={() => onSend(prompt)}>
-        <span className="btn-icon">
-          <SendIcon />
-        </span>
-        {pending ? "기다리는 중…" : "보내기"}
-      </button>
+        >
+          <textarea
+            id="prompt"
+            ref={field}
+            value={prompt}
+            onChange={(event) => setPrompt(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && ready) {
+                onSend(prompt);
+              }
+            }}
+            rows={4}
+            placeholder="무엇이든 물어보세요 (Ctrl+Enter로 전송)"
+          />
+          <button
+            type="button"
+            className="primary send"
+            disabled={!ready}
+            onClick={() => onSend(prompt)}
+            aria-label={pending ? "답을 기다리는 중" : "보내기"}
+            title="보내기 (Ctrl+Enter)"
+          >
+            {pending ? <span className="spinner" aria-hidden="true" /> : <SendIcon />}
+          </button>
+        </div>
+      </div>
 
       <h3>예시 요청</h3>
       <div className="chips">

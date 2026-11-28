@@ -297,13 +297,9 @@ main.container {
     flex-direction: column;
   }
 
-  .prompt-panel textarea {
+  .composer,
+  .composer textarea {
     flex: 1;
-    resize: none;
-  }
-
-  .prompt-panel button.primary {
-    align-self: flex-start;
   }
 
   .result-slot {
@@ -390,8 +386,35 @@ textarea {
   resize: vertical;
 }
 
-.panel textarea {
-  margin-bottom: 12px;
+/* the question box: looks like one text field, with the send button inside it at the bottom right */
+.composer {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: text;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.composer:hover {
+  border-color: var(--border-strong);
+}
+
+.composer:focus-within {
+  border-color: var(--muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.composer textarea,
+.composer textarea:hover,
+.composer textarea:focus {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
 }
 
 button {
@@ -427,8 +450,22 @@ button.primary:not(:disabled):hover {
   background: var(--primary-hover);
 }
 
-.btn-icon {
-  display: inline-grid;
+button.send {
+  align-self: flex-end;
+  width: 32px;
+  height: 32px;
+  margin: 0 8px 8px;
+  padding: 0;
+  font-size: 16px;
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
 }
 
 .chips {
@@ -1558,6 +1595,12 @@ table.plain tbody tr.detail .trace {
 }
 
 /* ───────────── keyframes ───────────── */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
