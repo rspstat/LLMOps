@@ -5,6 +5,8 @@ from collections.abc import Sequence
 
 from gateway.trace import (
     COLUMNS,
+    COST_INDEX,
+    COST_SINCE,
     FIRST_EVENT_INDEX,
     FIRST_EVENTS_SINCE,
     SCHEMA,
@@ -36,6 +38,7 @@ class PostgresTraceStore:
         with self._connect() as conn:
             conn.execute(SCHEMA)
             conn.execute(FIRST_EVENT_INDEX)
+            conn.execute(COST_INDEX)
 
     def _connect(self):
         # UTF-8 on the wire whatever the server's default is; prompts may be Korean.
@@ -64,3 +67,7 @@ class PostgresTraceStore:
                 query = f"SELECT {COLUMNS} FROM trace_events WHERE request_id = ANY(%s)"
                 rows = conn.execute(query, (ids,)).fetchall()
         return RequestWindow(group_requests(ids, rows), truncated)
+
+    def cost_since(self, since: str) -> float:
+        with self._connect() as conn:
+            return float(conn.execute(COST_SINCE.format(mark="%s"), (since,)).fetchone()[0])

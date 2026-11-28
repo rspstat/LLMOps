@@ -35,14 +35,34 @@ def _param(loc: Sequence[str | int]) -> str | None:
     return path or None
 
 
+class GatewayError(StarletteHTTPException):
+    """An HTTP error whose OpenAI `type` and `code` are not the usual ones for its status."""
+
+    def __init__(
+        self,
+        status_code: int,
+        message: str,
+        *,
+        error_type: str,
+        code: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(status_code, message, headers)
+        self.error_type = error_type
+        self.code = code
+
+
 async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     """Authentication failures, unknown paths, wrong methods: in the OpenAI `error` shape."""
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
-    if exc.status_code == 429:
-        error_type = "rate_limit_error"
+    if isinstance(exc, GatewayError):
+        error_type, code = exc.error_type, exc.code
     else:
-        error_type = "server_error" if exc.status_code >= 500 else "invalid_request_error"
-    code = _HTTP_ERROR_CODES.get(exc.status_code, "http_error")
+        if exc.status_code == 429:
+            error_type = "rate_limit_error"
+        else:
+            error_type = "server_error" if exc.status_code >= 500 else "invalid_request_error"
+        code = _HTTP_ERROR_CODES.get(exc.status_code, "http_error")
     return JSONResponse(
         error_body(message, error_type, code), status_code=exc.status_code, headers=exc.headers
     )

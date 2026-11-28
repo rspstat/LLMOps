@@ -6,6 +6,15 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 
 모든 보호된 요청은 `Authorization: Bearer <키>`이다. `GATEWAY_API_KEY`는 이름이 `default`인 키이고, 클라이언트마다 다른 키를 `GATEWAY_API_KEYS={"app-a": "...", "app-b": "..."}`로 더한다. 키가 하나도 없으면 전부 401이다. `RATE_LIMIT_PER_MINUTE`를 0보다 크게 두면 **키 이름마다** 60초 창에서 그 수만큼만 받고, 넘으면 429(`rate_limit_error` / `rate_limit_exceeded`)와 `Retry-After`를 돌려준다. 거절한 요청은 세지 않고 모델도 부르지 않는다. 횟수는 프로세스 메모리에 있어서 워커가 여럿이면 실제 한도가 그만큼 커진다.
 
+## 예산 상한
+
+`BUDGET_DAILY_USD`, `BUDGET_MONTHLY_USD`(USD, 0이면 없음)는 **게이트웨이 전체**(모든 키 합산)의 상한이다. 채팅 요청을 처리하기 전에 trace에 기록된 비용(판정 호출 포함)을 더해, 한도에 닿았으면 아무 모델도 부르지 않고 **429**(`type: insufficient_quota`, `code: budget_exceeded`)와 `Retry-After`(기간이 끝날 때까지의 초)를 돌려준다. 하루와 월의 경계는 서버의 시계(컨테이너라면 보통 UTC)이다. 조회 API(`/healthz`, trace, 대시보드)는 계속 된다.
+
+- **정확한 상한이 아니라 제동 장치이다.** 끝난 요청의 비용만 세므로, 판단하는 순간 처리 중이던 요청만큼 넘을 수 있다(요청 하나의 출력은 `MAX_OUTPUT_TOKENS`까지).
+- 과금되는 구성 요소에 단가(`*_PRICE_*`)가 없으면 **서버가 켜지지 않는다**. 비용은 단가 × 토큰으로 계산한 추정치이고 제공사의 청구서와 다를 수 있다.
+- 비용을 읽지 못하면 요청을 **503**(`budget_unavailable`)으로 거절한다. trace를 쓰지 못한 요청의 비용은 프로세스 메모리에 더해 둔다(재시작하면 사라진다).
+- 거절한 요청은 trace에 남지 않는다. 이 평가 도구의 `--budget-usd`와는 별개이다.
+
 ## 자기 요청의 trace
 
 `GET /v1/traces/{X-Request-ID}`는 그 요청을 **같은 키 이름**으로 보낸 경우에만 단계 목록(`guard` / `judge` / `router` / `provider` / `output_guard`: 판정, 모델, 토큰, 비용, 지연)을 돌려준다. 다른 키에는 없는 요청과 똑같은 404이다. 요청 본문, 상류 오류 문구, 걸린 가드 규칙(범주만 알림), 분류기 점수는 돌려주지 않는다. 이름이 기록되기 전의 trace는 조회할 수 없다. `TRACE_API_ENABLED=false`로 끈다.
@@ -21,6 +30,8 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 | `cost_usd` | 판정과 모든 모델 시도를 더한 값(`X-LLMOps-Cost-USD`와 같다) |
 | `baseline_usd`, `saved_usd` | 요청 당시의 상용 단가로 기록한 값이 있는 요청만 비교한다(`compared`건, 그 요청들의 실제 비용은 `compared_cost_usd`) |
 | `latency_ms` | 게이트웨이 단계의 시간 합(판정 시간은 라우터에 포함). p50·p95는 답한 요청만, nearest-rank |
+
+`budget`은 설정된 상한마다 `period`(`day`/`month`), `limit_usd`, `spent_usd`, `resets_at`이고(없으면 빈 목록), 이것만은 **모든 키의 합**이며 `period` 질의와 무관하다.
 
 본문, 입력 해시, 상류 오류 문구, 걸린 가드 규칙은 내보내지 않는다. 인증 실패(401), 형식 오류(422), 한도 초과(429)로 거절한 요청은 trace가 없어 집계에 없다. 읽을 때마다 기간의 첫 이벤트를 훑어 서버에서 더하며, 요청이 5,000건을 넘으면 최근 5,000건만 더하고 `truncated`가 `true`가 된다. 대량 트래픽용이 아니다.
 

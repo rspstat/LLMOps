@@ -4,7 +4,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from gateway.auth import require_api_key, require_quota
+from gateway.auth import require_api_key, require_budget
 from gateway.dashboard import Period, load_dashboard
 from gateway.pipeline import Blocked, Completed, ProviderUnavailableError
 from gateway.schemas import ChatCompletionRequest, error_body
@@ -86,12 +86,14 @@ async def get_dashboard(
     body = await asyncio.to_thread(
         load_dashboard, request.app.state.trace_store, client, period, utc_offset_minutes
     )
+    # Unlike the rest, the budget is about the whole gateway, every key together.
+    body["budget"] = await asyncio.to_thread(request.app.state.budget.report)
     return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/v1/chat/completions")
 async def chat_completions(
-    body: ChatCompletionRequest, request: Request, client: str = Depends(require_quota)
+    body: ChatCompletionRequest, request: Request, client: str = Depends(require_budget)
 ) -> Response:
     """Errors (blocked input, no model available) are JSON whether or not a stream was asked."""
     request_id: str = request.state.request_id
@@ -112,7 +114,8 @@ async def chat_completions(
             status_code=502,
         )
     finally:
-        await flush_trace(request.app.state.trace_store, recorder)
+        if not await flush_trace(request.app.state.trace_store, recorder):
+            request.app.state.budget.add_unrecorded(recorder.events)
 
     if isinstance(outcome, Blocked):
         # Only the category is returned; the exact rule that fired stays in the trace.

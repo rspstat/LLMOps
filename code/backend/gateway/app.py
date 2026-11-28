@@ -2,6 +2,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from gateway.budget import BudgetGuard
 from gateway.errors import register_error_handlers
 from gateway.middleware import RequestIdMiddleware
 from gateway.ratelimit import RateLimiter
@@ -29,6 +30,11 @@ def create_app(
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     app.state.trace_store = trace_store or create_trace_store(
         settings.database_url.get_secret_value()
+    )
+    app.state.budget = BudgetGuard(
+        app.state.trace_store,
+        daily_usd=settings.budget_daily_usd,
+        monthly_usd=settings.budget_monthly_usd,
     )
     app.state.pipeline = build_pipeline(settings, providers or build_registry(settings), judge)
     app.add_middleware(RequestIdMiddleware)

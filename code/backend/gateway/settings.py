@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=0, ge=0)
     # GET /v1/traces/{request_id}: a key can read the trace of its own requests.
     trace_api_enabled: bool = True
+    # Spending limits in USD for the whole gateway (all keys together); 0 = no limit. Days and
+    # months are those of the server's clock. Once the recorded cost reaches a limit, new chat
+    # requests are refused until the period ends. Needs a price for every billed model.
+    budget_daily_usd: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
+    budget_monthly_usd: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     max_output_tokens: int = 1024
     # Serve the built web UI (code/frontend/dist) at `/`. The page holds no secrets; the API
     # calls it makes still need the Bearer key. Turn it off to run the gateway as a pure API.
@@ -130,6 +135,36 @@ class Settings(BaseSettings):
         if self.gateway_api_key.get_secret_value():
             keys[DEFAULT_CLIENT] = self.gateway_api_key.get_secret_value()
         return {name: key for name, key in keys.items() if key}
+
+    def unpriced_billed_parts(self, *, judge_called: bool = True) -> list[str]:
+        """The price settings that are missing for components that bill per token.
+
+        Anything that adds up price x tokens (a budget) silently ignores a component whose price
+        is zero. A self-hosted small model (no API key) is legitimately free; one behind an API
+        key is a hosted, billed service. `judge_called`: whether the Jev judge will be asked.
+        """
+        missing = []
+        hosted_small = self.small_provider != "mock" and bool(self.slm_api_key.get_secret_value())
+        if hosted_small and not (self.small_price_in_per_mtok or self.small_price_out_per_mtok):
+            missing.append("SMALL_PRICE_IN_PER_MTOK / SMALL_PRICE_OUT_PER_MTOK")
+        if self.frontier_provider != "mock" and not (
+            self.frontier_price_in_per_mtok or self.frontier_price_out_per_mtok
+        ):
+            missing.append("FRONTIER_PRICE_IN_PER_MTOK / FRONTIER_PRICE_OUT_PER_MTOK")
+        if judge_called and self.judge_provider == "jev":
+            if not (self.jev_price_in_per_mtok or self.jev_price_out_per_mtok):
+                missing.append("JEV_PRICE_IN_PER_MTOK / JEV_PRICE_OUT_PER_MTOK")
+        return missing
+
+    @model_validator(mode="after")
+    def _a_budget_needs_prices(self) -> "Settings":
+        if self.budget_daily_usd or self.budget_monthly_usd:
+            missing = self.unpriced_billed_parts(judge_called=self.router_mode != "rules")
+            if missing:
+                raise ValueError(
+                    "a spending budget cannot be enforced without prices: set " + ", ".join(missing)
+                )
+        return self
 
     @model_validator(mode="after")
     def _client_keys_are_distinct(self) -> "Settings":

@@ -114,28 +114,6 @@ def build_targets(
     )
 
 
-def unpriced_paid_parts(
-    settings: Settings, small: ModelTarget, frontier: ModelTarget, judge: JudgeTarget
-) -> list[str]:
-    """Live components that bill per token but have no price configured.
-
-    The budget guard sums price x tokens, so a zero price silently disables it for that
-    component. A self-hosted small model (no API key) is legitimately free; one behind an API
-    key is a hosted, billed service.
-    """
-    missing = []
-    hosted_small = settings.small_provider != "mock" and bool(
-        settings.slm_api_key.get_secret_value()
-    )
-    if hosted_small and small.price == Price():
-        missing.append("SMALL_PRICE_IN_PER_MTOK / SMALL_PRICE_OUT_PER_MTOK")
-    if settings.frontier_provider != "mock" and frontier.price == Price():
-        missing.append("FRONTIER_PRICE_IN_PER_MTOK / FRONTIER_PRICE_OUT_PER_MTOK")
-    if settings.judge_provider == "jev" and judge.price == Price():
-        missing.append("JEV_PRICE_IN_PER_MTOK / JEV_PRICE_OUT_PER_MTOK")
-    return missing
-
-
 def select_items(items: Sequence[EvalItem], limit: int | None) -> list[EvalItem]:
     """A deterministic spread over languages and categories (file order is grouped, so the first
     N items would be all English / all factual)."""
@@ -209,7 +187,7 @@ def _cmd_collect(
         f"({est.calls} calls, ~{est.input_tokens} input tokens, "
         f"up to {est.max_output_tokens} output tokens, est. cost <= ${est.cost_usd:.4f}) [{mode}]"
     )
-    unpriced = unpriced_paid_parts(settings, small, frontier, judge)
+    unpriced = settings.unpriced_billed_parts()
     if unpriced:
         print(
             f"WARNING: no price set for {', '.join(unpriced)}. The estimate above and --budget-usd "

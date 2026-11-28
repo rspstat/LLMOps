@@ -337,6 +337,14 @@ def diagnose(
     out.append(
         f"라우터 모드   : {s.router_mode}  (판정 정책 {s.router_policy}, 임계값 {s.router_promote_threshold})"
     )
+    limits = [
+        f"{name} ${value:g}"
+        for name, value in (("하루", s.budget_daily_usd), ("월", s.budget_monthly_usd))
+        if value
+    ]
+    out.append(
+        "예산 상한     : " + (", ".join(limits) if limits else "없음 (서버가 받은 만큼 과금됩니다)")
+    )
     if s.guard_classifier_dir:
         out.append(f"가드 분류기   : {s.guard_classifier_dir}")
         if not _has_classifier(s.guard_classifier_dir):

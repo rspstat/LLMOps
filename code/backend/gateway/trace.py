@@ -84,6 +84,10 @@ class TraceStore(Protocol):
         """
         ...
 
+    def cost_since(self, since: str) -> float:
+        """USD spent by every client, from the events recorded at `since` or later."""
+        ...
+
 
 def client_of(event: TraceEvent) -> str | None:
     """The name of the key that made the request, as recorded on its first event."""
@@ -121,7 +125,16 @@ FIRST_EVENT_INDEX = (
     "CREATE INDEX IF NOT EXISTS trace_events_first_by_time ON trace_events (created_at) "
     "WHERE seq = 0"
 )
+# For `cost_since`, which the budget asks before every request: answered from the index alone.
+COST_INDEX = (
+    "CREATE INDEX IF NOT EXISTS trace_events_cost_by_time ON trace_events (created_at, cost_usd) "
+    "WHERE cost_usd > 0"
+)
 # `{mark}` is the driver's parameter placeholder.
+COST_SINCE = (
+    "SELECT COALESCE(SUM(cost_usd), 0) FROM trace_events "
+    "WHERE created_at >= {mark} AND cost_usd > 0"
+)
 FIRST_EVENTS_SINCE = (
     f"SELECT {COLUMNS} FROM trace_events WHERE seq = 0 AND created_at >= {{mark}} "
     "ORDER BY created_at DESC, request_id DESC"
@@ -202,6 +215,7 @@ class SqliteTraceStore:
         with closing(self._connect()) as conn, conn:
             conn.execute(SCHEMA)
             conn.execute(FIRST_EVENT_INDEX)
+            conn.execute(COST_INDEX)
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path, timeout=10)
@@ -234,14 +248,23 @@ class SqliteTraceStore:
                 rows += conn.execute(query, chunk).fetchall()
         return RequestWindow(group_requests(ids, rows), truncated)
 
+    def cost_since(self, since: str) -> float:
+        with closing(self._connect()) as conn:
+            return float(conn.execute(COST_SINCE.format(mark="?"), (since,)).fetchone()[0])
 
-async def flush_trace(store: TraceStore, recorder: TraceRecorder) -> None:
-    """Persist a request's events off the event loop. A trace failure must not fail the request."""
+
+async def flush_trace(store: TraceStore, recorder: TraceRecorder) -> bool:
+    """Persist a request's events off the event loop. A trace failure must not fail the request.
+
+    False when the events could not be written.
+    """
     try:
         # shield: if the client disconnects mid-flush, the write still completes in its thread.
         await asyncio.shield(asyncio.to_thread(store.write_many, recorder.events))
     except Exception:
         logger.exception("failed to write trace for request %s", recorder.request_id)
+        return False
+    return True
 
 
 def create_trace_store(database_url: str) -> TraceStore:

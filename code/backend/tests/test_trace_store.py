@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from gateway.app import create_app
 from gateway.settings import Settings
 from gateway.trace import (
+    COST_SINCE,
     FIRST_EVENTS_SINCE,
     RequestWindow,
     SqliteTraceStore,
@@ -187,6 +188,16 @@ def test_requests_since_reads_more_requests_than_fit_in_one_query(store):
     assert all(len(events) == 2 for events in window.requests)
 
 
+def test_cost_since_adds_up_every_clients_costs_from_the_boundary_on(store):
+    assert store.cost_since(at(0)) == 0.0
+    rows = [("a", -1, 100.0), ("b", 0, 1.0), ("c", 1, 2.0), ("d", 2, None), ("e", 3, 0.0)]
+    store.write_many(
+        [make_event(name, cost_usd=cost, created_at=at(minute)) for name, minute, cost in rows]
+    )
+    assert store.cost_since(at(0)) == pytest.approx(3.0)
+    assert store.cost_since(at(1.5)) == 0.0
+
+
 def test_stored_times_have_a_fixed_width_even_on_a_whole_second():
     assert utc_iso(NOON) == "2026-11-28T12:00:00.000000+00:00"
     korea = timezone(timedelta(hours=9))
@@ -213,14 +224,20 @@ def test_a_database_made_before_the_index_gets_it_and_keeps_its_rows(tmp_path):
     SqliteTraceStore(path).write_many([make_event()])
     with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("DROP INDEX trace_events_first_by_time")
+        conn.execute("DROP INDEX trace_events_cost_by_time")
     assert len(SqliteTraceStore(path).get("req-1")) == 1
     with closing(sqlite3.connect(path)) as conn:
         indexes = [row[1] for row in conn.execute("PRAGMA index_list(trace_events)")]
-        plan = conn.execute(
-            "EXPLAIN QUERY PLAN " + FIRST_EVENTS_SINCE.format(mark="?"), ("2026",)
-        ).fetchall()
-    assert "trace_events_first_by_time" in indexes
-    assert any("trace_events_first_by_time" in row[3] for row in plan)
+        plans = {
+            name: conn.execute("EXPLAIN QUERY PLAN " + query.format(mark="?"), ("2026",)).fetchall()
+            for name, query in (
+                ("trace_events_first_by_time", FIRST_EVENTS_SINCE),
+                ("trace_events_cost_by_time", COST_SINCE),
+            )
+        }
+    for name, plan in plans.items():
+        assert name in indexes
+        assert any(name in row[3] for row in plan), plan
 
 
 # --- recorder and factory ------------------------------------------------------------------
