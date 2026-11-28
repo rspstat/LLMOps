@@ -156,6 +156,19 @@ uv run python -m evals.compare --dataset evals/datasets/routing_v2_holdout.jsonl
 - `compare`는 전체와 직접 작성 문항(`-man-`)에 대해 정확도(하한), 절감, 소형 비율, AUC, 판정 지연·비용을 낸다.
 - 분류기 판정 캐시는 `classifiers.router_experiment`가 만든다. 판정기가 다른 캐시로는 `recommend --verify-*`가 거부한다.
 
+## 웹 화면의 수치 파일 (`summary`)
+
+웹 화면의 "평가 결과" 탭은 `code/frontend/src/data/evaluations.json`을 보여 준다. 이 파일은 `routing_v2_dev`/`routing_v2_holdout`의 캐시(Jev, TF-IDF, DistilBERT, 대화 모델 판정)와 `guard_v1_holdout`에 대한 탐지기 실행으로 만든다. 모델 API는 부르지 않는다.
+
+```bash
+uv run --group train python -m evals.summary          # 다시 만들기
+uv run --group train python -m evals.summary --check  # 커밋한 파일과 같은지 (다르면 종료 코드 1)
+```
+
+- 임계값은 `recommend`의 규칙(개발용에서 95·92·90% 목표)으로 고르고 보류에서 잰다. 파일에는 수치와 모델 이름만 담고 프롬프트·답·엔드포인트 주소는 담지 않는다.
+- 이미 소진한 보류를 같은 설정으로 다시 계산하는 것이며 새 측정이 아니다. 설정이나 탐지기를 바꾸면 새 보류 데이터가 필요하다.
+- 캐시와 `checkpoints/`는 커밋하지 않으므로 그것이 있는 PC에서만 만들 수 있다.
+
 ## 구성
 
 | 파일 | 역할 |

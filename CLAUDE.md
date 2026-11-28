@@ -53,6 +53,7 @@ uv run python -m scripts.guard_v1.build [--check]           # 가드 데이터�
 uv run python -m scripts.guard_data.fetch_public            # 공개 인젝션 데이터 2종을 data/raw/ 로 (네트워크)
 uv run python -m evals.guard_eval --detector rules_v1,rules_v2   # 인젝션 탐지율·오탐률 (--errors 는 개발용만)
 uv run python -m evals.compare --dataset <파일> --judge 이름=캐시@τ   # 판정기 비교 (캐시만 읽음)
+uv run --group train python -m evals.summary [--check]  # 웹 '평가 결과' 탭의 수치 파일 생성/일치 확인 (캐시·분류기 필요, 모델 API 호출 없음)
 uv run python -m evals.run rejudge --dataset <파일> --source <캐시> --name <새 캐시> --dry-run  # 판정만 다시 수집
 uv sync --group train                                       # 파인튜닝 의존성(PyTorch CUDA 약 3GB). GPU: RTX 2070
 uv run --group train python -m classifiers.guard_experiment     # 가드 분류기 학습·개발용 교차 검증 (약 8분)
@@ -90,7 +91,7 @@ npm run dev       # 개발 서버 http://localhost:5173/ (API는 8000 포트로 
 
 - 사소하지 않은 작업은 **구현 전에 계획을 먼저 제시**하고 승인을 받는다.
 - 한 번에 작은 단위로 진행하고, 변경 후에는 테스트·린트를 실제로 실행해 결과를 확인한다. 실패하면 숨기지 말고 원인과 함께 보고한다.
-- 현재 단계: README 로드맵 **0~7단계 완료**(2026-11-26). 남은 것은 README의 "그 밖에 필요한 것"과 회고의 "확인하지 못한 것"이다. 2026-11-28에는 로드맵 밖의 작업으로 웹 대시보드(`GET /v1/dashboard`, 지난 요청과 누적 지표)를 추가했다. 회고 초안은 `docs/retrospective.md`. 가드·분류기·LLM judge의 측정은 `docs/evals/2026-11-26_guard-v1.md`, `2026-11-26_router-classifier.md`, `2026-11-26_llm-judge.md`. 평가는 2026-10-13에 Qwen + Jev로 첫 실측을 했다(`docs/evals/2026-10-13_qwen-first-run.md`, n=80, 라벨 검토 전이라 관찰로 읽을 것). 2026-11-25에 v2 데이터(개발 600 + 보류 400)로 다시 쟀다: 92·90% 목표는 `hybrid@0.51`이 보류에서 통과, 95%는 불합격(`docs/evals/2026-11-25_dataset-v2-holdout-results.md`). **v2 보류는 소진**됐으므로 정책·임계값을 더 바꿔 검증하려면 새 보류 데이터가 필요하다.
+- 현재 단계: README 로드맵 **0~7단계 완료**(2026-11-26). 남은 것은 README의 "그 밖에 필요한 것"과 회고의 "확인하지 못한 것"이다. 2026-11-28에는 로드맵 밖의 작업으로 웹 대시보드(`GET /v1/dashboard`, 지난 요청과 누적 지표), 게이트웨이 예산 상한(`BUDGET_DAILY_USD`/`BUDGET_MONTHLY_USD`), 평가 결과 탭을 추가했다. 회고 초안은 `docs/retrospective.md`. 가드·분류기·LLM judge의 측정은 `docs/evals/2026-11-26_guard-v1.md`, `2026-11-26_router-classifier.md`, `2026-11-26_llm-judge.md`. 평가는 2026-10-13에 Qwen + Jev로 첫 실측을 했다(`docs/evals/2026-10-13_qwen-first-run.md`, n=80, 라벨 검토 전이라 관찰로 읽을 것). 2026-11-25에 v2 데이터(개발 600 + 보류 400)로 다시 쟀다: 92·90% 목표는 `hybrid@0.51`이 보류에서 통과, 95%는 불합격(`docs/evals/2026-11-25_dataset-v2-holdout-results.md`). **v2 보류는 소진**됐으므로 정책·임계값을 더 바꿔 검증하려면 새 보류 데이터가 필요하다.
 - 외부 API(Jev, 상용 LLM)를 실제로 호출하면 비용이 든다. 테스트는 기본적으로 mock을 쓰고, 실제 호출은 내가 요청할 때만 한다.
 - 파인튜닝은 GPU 제약상 1B 이하 모델 위주로 설계한다.
 
