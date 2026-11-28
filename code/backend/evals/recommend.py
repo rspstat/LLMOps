@@ -145,6 +145,12 @@ def _pick_key(candidate: Candidate) -> tuple[float, float]:
     return round(candidate.summary.cost_total, 12), -(candidate.tau or 0.0)
 
 
+def cheapest_acceptable(candidates: Sequence[Candidate], floor: float) -> Candidate | None:
+    """Rule 2 and 3: the cheapest candidate whose lower bound reaches `floor`."""
+    acceptable = [c for c in candidates if c.lower is not None and c.lower >= floor]
+    return min(acceptable, key=_pick_key) if acceptable else None
+
+
 async def recommend(
     items: Sequence[EvalItem],
     cached: Mapping[str, CachedItem],
@@ -168,8 +174,7 @@ async def recommend(
     )
     frontier, small, *hybrids = (_candidate(s, floor, confidence) for s in summaries)
 
-    acceptable = [c for c in hybrids if c.acceptable]
-    chosen = min(acceptable, key=_pick_key) if acceptable else None
+    chosen = cheapest_acceptable(hybrids, floor)
     promising, needed = None, None
     if chosen is None:
         # Strictly above the target: an accuracy equal to it can never get its lower bound there.
