@@ -100,20 +100,17 @@ OpenAI SDK의 `base_url`만 바꾸면 쓸 수 있는 LLM 중간 서버이다. �
 
 ```mermaid
 flowchart LR
-    C["클라이언트<br/>OpenAI SDK · 웹 화면"] --> IG["입력 가드"]
-    IG --> R{"라우터<br/>규칙 + 판정기"}
-    J["판정기<br/>Jev · 분류기 · LLM"] -. "p(easy)" .-> R
-    R -->|쉬움| S["소형 모델"]
-    R -->|어려움| F["상용 모델"]
-    S --> OG["출력 가드"]
+    A([요청]) --> IG[입력 가드]
+    IG --> R{라우터}
+    J[판정기] -.->|확률| R
+    R -->|쉬움| S[소형 모델]
+    R -->|어려움| F[상용 모델]
+    S --> OG[출력 가드]
     F --> OG
-    OG --> C
-    IG & R & OG -.-> T[("Trace 저장소")]
-    T --> D["대시보드"]
-    E["평가 도구"] -. "정책 · 임계값" .-> R
+    OG --> B([응답])
 ```
 
-역할을 나눈다. 계산은 코드가, 선택지가 정해진 판정은 판정기가, 쉬운 질의는 소형 모델이, 어려운 추론은 상용 모델이 맡는다([설계 원칙](docs/architecture.md#역할-분리)).
+역할을 나눈다. 계산은 코드가, 선택지가 정해진 판정은 판정기(Jev, 파인튜닝 분류기, 대화 모델 중 선택)가, 쉬운 질의는 소형 모델이, 어려운 추론은 상용 모델이 맡는다([설계 원칙](docs/architecture.md#역할-분리)). 모든 단계는 trace로 남아 대시보드에 표시되고, 평가 도구로 고른 정책과 임계값이 라우터에 적용된다.
 
 | 영역 | 사용 기술 |
 |---|---|
@@ -130,14 +127,15 @@ flowchart LR
 
 ```bash
 git clone https://github.com/rspstat/LLMOps.git
-cd LLMOps/code/frontend && npm ci && npm run build      # 웹 화면 빌드 (건너뛰면 API만 동작한다)
+cd LLMOps/code/frontend
+npm ci && npm run build        # 웹 화면 빌드 (건너뛰면 API만 동작)
 cd ../backend
 uv sync
-cp .env.example .env                                    # GATEWAY_API_KEY 를 채운다. PowerShell: Copy-Item .env.example .env
+cp .env.example .env           # GATEWAY_API_KEY 를 채운다
 uv run uvicorn gateway.app:create_app --factory --port 8000
 ```
 
-`http://localhost:8000/`에서 웹 화면이, `/v1/chat/completions`에서 API가 열린다. 실제 모델을 연결하는 방법은 [백엔드 안내](code/backend/README.md)와 `code/backend/.env.example`에 있다.
+PowerShell에서는 `cp` 대신 `Copy-Item .env.example .env`를 쓴다. `http://localhost:8000/`에서 웹 화면이, `/v1/chat/completions`에서 API가 열린다. 실제 모델을 연결하는 방법은 [백엔드 안내](code/backend/README.md)와 `code/backend/.env.example`에 있다.
 
 <details>
 <summary><b>Docker로 실행</b></summary>
