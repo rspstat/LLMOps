@@ -7,12 +7,12 @@
 **쉬운 요청은 값싼 모델로, 어려운 요청은 강한 모델로.**<br>
 가드레일, 비용 인식 라우팅, 자동 평가를 갖춘 LLM 게이트웨이
 
-![Python](https://img.shields.io/badge/Python-3.12-111111?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-111111?style=flat-square&logo=fastapi&logoColor=white)
-![React](https://img.shields.io/badge/React-19-111111?style=flat-square&logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-111111?style=flat-square&logo=typescript&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-111111?style=flat-square&logo=pytorch&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-111111?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.12-111111?style=flat-square&labelColor=111111&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-111111?style=flat-square&labelColor=111111&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-111111?style=flat-square&labelColor=111111&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-111111?style=flat-square&labelColor=111111&logo=typescript&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-111111?style=flat-square&labelColor=111111&logo=pytorch&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-111111?style=flat-square&labelColor=111111)
 
 [핵심 결과](#핵심-결과) · [주요 기능](#주요-기능) · [구조](#구조) · [빠른 시작](#빠른-시작) · [검증 방법](#검증-방법) · [문서](#문서)
 
