@@ -99,9 +99,10 @@ OpenAI SDK의 `base_url`만 바꾸면 쓸 수 있는 LLM 중간 서버이다. �
 ## 구조
 
 ```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 36, "rankSpacing": 28}}}%%
 flowchart TD
     A([요청]) --> IG[입력 가드]
-    IG --> R{라우터}
+    IG --> R{{라우터}}
     J[판정기] -.->|확률| R
     R -->|쉬움| S[소형 모델]
     R -->|어려움| F[상용 모델]
