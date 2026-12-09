@@ -6,6 +6,7 @@
 
 ### 추가
 
+- **유해한 답 판정** (2026-12-10): `GUARD_OUTPUT_HARM_MODE=jev`이면 Jev가 정책 `harm-v1`을 입력으로 받아 답이 유해한지 판정하고 임계값 이상이면 막는다. 보류에서 유해한 답 63%를 막고 안전한 답 4%를 막았다(영어, 한국어 미측정). 기본은 꺼짐([기록](docs/evals/2026-12-10_output-safety.md)).
 - **스트리밍 live 모드** (2026-12-10): `STREAM_MODE=live`는 모델이 쓰는 대로 전달한다. 출력 가드는 끝 64자를 붙잡아 두고 검사하며, 첫 조각 전의 실패만 다른 모델로 바꾼다. 비용·가드 결과는 헤더 대신 trace에 남는다. 실제 모델에서 첫 글자 17~58% 단축(n=3). 기본은 `buffered` 그대로([기록](docs/evals/2026-12-10_live-streaming.md)).
 - **외부 라우터 비교** (2026-12-10): RouteLLM·LiteLLM의 기본 라우터와 Jev를 같은 데이터로 비교(`scripts/external_routers`). 저장된 점수와 캐시만 읽는다([기록](docs/evals/2026-12-10_external-routers.md)).
 - **소형 모델 직접 서빙** (2026-12-10): `scripts/slm_server.py`(Transformers)와 `evals.run resmall`. 1.5B 모델은 빠르고 공짜지만 정확도가 훨씬 낮다([기록](docs/evals/2026-12-10_local-small-model.md)).

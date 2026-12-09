@@ -8,7 +8,8 @@
 | `injection_rules.py` | 버전별 인젝션 규칙. `v2`(기본)는 난독화(폭 없는 문자, 전각, 닮은 글자, leet, 띄어 쓴 글자, base64)를 풀고 동사+대상 패턴을 본다. `v1`은 명백한 문구만 |
 | `detectors.py` | 규칙·분류기·조합을 같은 인터페이스로 묶는다(평가 도구가 사용) |
 | `pii.py` | 비밀키·주민등록번호·카드·이메일·전화 탐지와 되돌릴 수 있는 마스킹(`Masker`) |
-| `output_guard.py` | 모델 답의 개인정보 마스킹·차단, 카나리 문자열 유출 차단 |
+| `output_guard.py` | 모델 답의 개인정보 마스킹·차단, 카나리 문자열 유출 차단. `STREAM_MODE=live`용 `StreamingOutputGuard`(끝 64자를 붙잡고 검사) |
+| `output_safety.py` | 답이 유해한지 판정(`GUARD_OUTPUT_HARM_MODE`): 정책·요청·답을 Jev에 묻고 p(유해) ≥ 임계값이면 막는다. 규칙 `harm_rules.py`는 기준선 |
 | `normalize.py` | 전각 문자, 폭 없는 문자 같은 값싼 난독화를 없앤 비교용 문자열 |
 
 ## 어느 메시지를 검사하는가
@@ -32,6 +33,18 @@
 
 - 가린 요청은 판정기(Jev)와 모델에 `[EMAIL_1]` 같은 자리 표시만 간다. 원래 값은 요청 하나가 끝날 때까지 메모리에만 있고, 답을 돌려줄 때 채워 넣는다. 모델이 자리 표시를 바꿔 쓰면 복원되지 않는다.
 - trace에는 어떤 설정에서도 탐지한 값이 남지 않는다. 종류별 개수만 남고, `TRACE_STORE_CONTENT=true`의 본문도 가린 것이다.
+
+## 유해한 답 판정
+
+| 설정 | 기본 | 의미 |
+|---|---|---|
+| `GUARD_OUTPUT_HARM_MODE` | `off` | `rules` 패턴만 · `jev` Jev가 판정 · `hybrid` 규칙에 걸리면 확정, 아니면 Jev |
+| `GUARD_OUTPUT_HARM_THRESHOLD` | `0.3` | p(유해)가 이 값 이상이면 답을 막음(개발용 데이터에서 고른 값) |
+| `GUARD_OUTPUT_HARM_ON_ERROR` | `allow` | Jev 호출이 실패했을 때 답을 내보낼지(`allow`) 막을지(`block`) |
+
+- 개인정보 출력 가드를 지난 답을 읽으므로 모델이 만든 개인정보는 판정기로 가지 않는다. 막힌 답은 200 + 빈 본문 + `content_filter`이다.
+- 답마다 Jev를 한 번 더 부르므로 p50 약 0.8초, 1k답당 $0.026가 든다. `STREAM_MODE=live`와는 함께 켤 수 없다.
+- BeaverTails 보류에서 유해한 답의 63%를 막고 안전한 답의 4%를 막았다. 한국어 유해 답은 재지 못했다([기록](../../../docs/evals/2026-12-10_output-safety.md)).
 
 ## 인젝션 방어의 성능
 

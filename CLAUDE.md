@@ -43,6 +43,9 @@ uv run uvicorn gateway.app:create_app --factory --port 8000   # 게이트웨이 
 ALLOW_LIVE_CALLS=1 uv run python -m scripts.smoke_live --target slm   # 또는 frontier, jev
 # 스트리밍 첫 글자 지연: buffered 대 live (실제 모델 12건, 비용 발생). STREAM_MODE=live 가 모델이 쓰는 대로 전달한다
 ALLOW_LIVE_CALLS=1 uv run python -m scripts.stream_latency --repeats 3
+# 유해한 답 판정 평가(BeaverTails는 data/raw/output_guard/ 에 직접 받아 둔다): build → answers → collect → report. 실호출은 answers·collect
+uv run python -m evals.output_safety_eval build
+uv run python -m evals.output_safety_eval report            # 캐시만 읽음
 ```
 
 - `--target jev`는 실제 라우팅 질문(easy/hard)을 Jev에 1회 보낸다. 2026-10-13에 실제로 실행해 어댑터가 맞는 것을 확인했다.

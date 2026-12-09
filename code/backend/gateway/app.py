@@ -21,6 +21,7 @@ def create_app(
     trace_store: TraceStore | None = None,
     providers: ProviderRegistry | None = None,
     judge: DecisionProvider | None = None,
+    safety_judge: DecisionProvider | None = None,
     web_dir: Path = DEFAULT_WEB_DIR,
 ) -> FastAPI:
     """Build the gateway. `trace_store`, `providers`, `judge`, `web_dir` let tests inject fakes."""
@@ -36,7 +37,9 @@ def create_app(
         daily_usd=settings.budget_daily_usd,
         monthly_usd=settings.budget_monthly_usd,
     )
-    app.state.pipeline = build_pipeline(settings, providers or build_registry(settings), judge)
+    app.state.pipeline = build_pipeline(
+        settings, providers or build_registry(settings), judge, safety_judge
+    )
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
     app.include_router(router)

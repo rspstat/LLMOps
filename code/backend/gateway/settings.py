@@ -82,6 +82,16 @@ class Settings(BaseSettings):
     # strings planted in system prompts, and an answer containing one is blocked.
     guard_output_pii_action: PiiAction = "mask"
     guard_output_canaries: tuple[str, ...] = ()
+    # Harmful-content judgement of the answer (guards/output_safety.py). `off` = not checked.
+    # `rules`: a small pattern set, no call. `jev`: the closed-set judge decides, with the policy
+    # in its input, and the answer is withheld when p(harmful) >= the threshold. `hybrid`: a rule
+    # hit is final, otherwise ask Jev. Every judged answer waits for the call (buffered answers
+    # only: a live stream cannot be judged before it is sent). If Jev fails, `on_error` decides:
+    # `allow` lets the answer through (the trace says so), `block` withholds it. The threshold
+    # was chosen on the development half of docs/evals/2026-12-10_output-safety.md.
+    guard_output_harm_mode: Literal["off", "rules", "jev", "hybrid"] = "off"
+    guard_output_harm_threshold: float = Field(default=0.3, ge=0.0, le=1.0)
+    guard_output_harm_on_error: Literal["allow", "block"] = "allow"
 
     # Router. `rules` = stage-1 behaviour (no judge calls); `hybrid` = rule hit is final, otherwise
     # ask the judge; `judge_only` = always ask the judge (to compare it against the rules).
@@ -141,6 +151,10 @@ class Settings(BaseSettings):
             keys[DEFAULT_CLIENT] = self.gateway_api_key.get_secret_value()
         return {name: key for name, key in keys.items() if key}
 
+    @property
+    def output_harm_uses_jev(self) -> bool:
+        return self.guard_output_harm_mode in ("jev", "hybrid")
+
     def unpriced_billed_parts(self, *, judge_called: bool = True) -> list[str]:
         """The price settings that are missing for components that bill per token.
 
@@ -156,9 +170,9 @@ class Settings(BaseSettings):
             self.frontier_price_in_per_mtok or self.frontier_price_out_per_mtok
         ):
             missing.append("FRONTIER_PRICE_IN_PER_MTOK / FRONTIER_PRICE_OUT_PER_MTOK")
-        if judge_called and self.judge_provider == "jev":
-            if not (self.jev_price_in_per_mtok or self.jev_price_out_per_mtok):
-                missing.append("JEV_PRICE_IN_PER_MTOK / JEV_PRICE_OUT_PER_MTOK")
+        asks_jev = (judge_called and self.judge_provider == "jev") or self.output_harm_uses_jev
+        if asks_jev and not (self.jev_price_in_per_mtok or self.jev_price_out_per_mtok):
+            missing.append("JEV_PRICE_IN_PER_MTOK / JEV_PRICE_OUT_PER_MTOK")
         return missing
 
     @model_validator(mode="after")
@@ -211,6 +225,11 @@ class Settings(BaseSettings):
                 raise ValueError("OPENAI_API_KEY is required when FRONTIER_PROVIDER=openai")
         if self.judge_provider == "jev" and not self.jev_api_key.get_secret_value():
             raise ValueError("JEV_API_KEY is required when JUDGE_PROVIDER=jev")
+        if self.output_harm_uses_jev and not self.jev_api_key.get_secret_value():
+            raise ValueError("JEV_API_KEY is required when GUARD_OUTPUT_HARM_MODE=jev or hybrid")
+        if self.guard_output_harm_mode != "off" and self.stream_mode == "live":
+            # A live stream is sent before it is complete, so there is nothing to judge first.
+            raise ValueError("GUARD_OUTPUT_HARM_MODE needs STREAM_MODE=buffered")
         for name, extra in (
             ("SLM_EXTRA_BODY", self.slm_extra_body),
             ("FRONTIER_EXTRA_BODY", self.frontier_extra_body),

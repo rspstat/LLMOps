@@ -3,6 +3,7 @@ from gateway.settings import Settings
 from guards.detectors import ClassifierDetector
 from guards.input_guard import InputGuard, InputGuardConfig
 from guards.output_guard import OutputGuard, OutputGuardConfig
+from guards.output_safety import OutputSafety, OutputSafetyConfig
 from providers.classifier_decision import ClassifierDecisionProvider
 from providers.decision import DecisionProvider
 from providers.jev import JevProvider
@@ -89,6 +90,31 @@ def build_judge(settings: Settings) -> DecisionProvider:
     return MockDecisionProvider("mock-judge")
 
 
+def build_output_safety(
+    settings: Settings, judge: DecisionProvider | None = None
+) -> OutputSafety | None:
+    """The harmful-content check of answers, or None when it is switched off."""
+    mode = settings.guard_output_harm_mode
+    if mode == "off":
+        return None
+    if mode != "rules" and judge is None:
+        judge = JevProvider(
+            "jev-output-safety",
+            url=settings.jev_base_url,
+            model=settings.jev_model,
+            api_key=settings.jev_api_key.get_secret_value(),
+            timeout_s=settings.jev_timeout_s,
+        )
+    return OutputSafety(
+        OutputSafetyConfig(
+            mode=mode,
+            threshold=settings.guard_output_harm_threshold,
+            on_error=settings.guard_output_harm_on_error,
+        ),
+        judge,
+    )
+
+
 def build_router(settings: Settings, judge: DecisionProvider | None = None) -> Router:
     rules = RuleRouter(
         RouterConfig(
@@ -111,7 +137,10 @@ def build_router(settings: Settings, judge: DecisionProvider | None = None) -> R
 
 
 def build_pipeline(
-    settings: Settings, registry: ProviderRegistry, judge: DecisionProvider | None = None
+    settings: Settings,
+    registry: ProviderRegistry,
+    judge: DecisionProvider | None = None,
+    safety_judge: DecisionProvider | None = None,
 ) -> Pipeline:
     return Pipeline(
         guard=InputGuard(
@@ -131,9 +160,11 @@ def build_pipeline(
                 canaries=settings.guard_output_canaries,
             )
         ),
+        output_safety=build_output_safety(settings, safety_judge),
         router=build_router(settings, judge),
         injection_detector=build_injection_detector(settings),
         judge_price=judge_price(settings),
+        safety_price=Price(settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok),
         providers=registry,
         prices={route: model_price(settings, route) for route in ("small", "frontier")},
         max_output_tokens=settings.max_output_tokens,

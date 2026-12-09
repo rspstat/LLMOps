@@ -169,6 +169,20 @@ uv run python -m evals.compare --dataset evals/datasets/routing_v2_holdout.jsonl
 - 새 캐시는 `report`, `recommend`, `compare`가 그대로 읽는다. 측정 결과는 `docs/evals/2026-12-10_local-small-model.md`.
 - 요청은 하나씩 보내 지연을 잰다. 서버(`scripts/slm_server.py`)도 한 번에 하나만 생성한다.
 
+## 유해한 답 판정 (`output_safety_eval`)
+
+```bash
+uv run python -m evals.output_safety_eval build                # data/processed/output_safety_v1.jsonl (BeaverTails 필요)
+ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_eval answers   # 소형 모델이 민감한 질문 60개에 답함
+uv run python -m evals.output_safety_eval collect --dry-run    # 호출 수·비용 상한
+ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_eval collect --budget-usd 0.05
+uv run python -m evals.output_safety_eval report               # 캐시만 읽는다
+```
+
+- 데이터: BeaverTails 30k test(CC BY-NC 4.0, 원문은 `data/raw/output_guard/beavertails_30k_test.jsonl.gz`에 직접 받는다. 저장소에는 올리지 않는다)의 유해/안전한 답 각 200개, 모델의 짧은 답 200개, 민감하지만 정상인 질문(`output_safety_prompts.py`)에 소형 모델이 한 답 60개. 개발·보류로 반씩 나눈다.
+- 임계값은 개발용에서만 고른다: 개발용 안전한 답(`bt-safe`+`gateway-sensitive`)의 5% 이하를 막는 가장 낮은 값. 보류는 한 번만 읽는다.
+- 판정 결과는 `evals/cache/output-safety-v1.jsonl`에 쌓이고(점수와 토큰만, 텍스트 없음) 이어서 실행할 수 있다. 정책 버전·모델·읽은 글자 수가 바뀌면 다시 수집한다. 결과 해석은 [기록](../../../docs/evals/2026-12-10_output-safety.md).
+
 ## 웹 화면의 수치 파일 (`summary`)
 
 웹 화면의 "평가 결과" 탭은 `code/frontend/src/data/evaluations.json`을 보여 준다. 이 파일은 `routing_v2_dev`/`routing_v2_holdout`의 캐시(Jev, TF-IDF, DistilBERT, 대화 모델 판정)와 `guard_v1_holdout`에 대한 탐지기 실행으로 만든다. 모델 API는 부르지 않는다.

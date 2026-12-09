@@ -35,12 +35,20 @@ def bucket_starts(period: str, now: datetime, utc_offset_minutes: int) -> list[d
     return [last - width * back for back in reversed(range(count))]
 
 
+def _output_verdict(output: TraceEvent | None, safety: TraceEvent | None) -> str | None:
+    """What happened to the answer. A withheld answer is `block` whichever check withheld it."""
+    if safety is not None and safety.decision == "harmful":
+        return "block"
+    return output.decision if output else None
+
+
 def summarize_request(events: Sequence[TraceEvent]) -> dict[str, Any]:
     """One request as a row. `events` are the stages of that request, ordered by `seq`."""
     stage: dict[str, TraceEvent] = {}
     for event in events:
         stage.setdefault(event.stage, event)
     guard, router, output = stage.get("guard"), stage.get("router"), stage.get("output_guard")
+    safety = stage.get("output_safety")
     answer = next((e for e in events if e.stage == "provider" and e.decision == "ok"), None)
 
     blocked = guard is not None and guard.decision == "block"
@@ -56,7 +64,7 @@ def summarize_request(events: Sequence[TraceEvent]) -> dict[str, Any]:
         "model": answer.model if answer else None,
         "fallback": bool(answer and answer.detail.get("fallback")),
         "pii_masked": guard is not None and guard.decision == "mask",
-        "output_guard": output.decision if output else None,
+        "output_guard": _output_verdict(output, safety),
         "prompt_tokens": (answer.prompt_tokens or 0) if answer else 0,
         "completion_tokens": (answer.completion_tokens or 0) if answer else 0,
         # Everything the request spent: the judge and every attempt, as in X-LLMOps-Cost-USD.

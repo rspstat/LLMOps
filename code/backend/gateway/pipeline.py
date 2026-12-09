@@ -10,6 +10,7 @@ from guards.base import GuardAction, GuardResult
 from guards.detectors import InjectionDetector
 from guards.input_guard import InputGuard
 from guards.output_guard import OutputGuard, StreamingOutputGuard
+from guards.output_safety import POLICY_VERSION, OutputSafety, SafetyVerdict
 from guards.pii import Masker, count_kinds, find_pii
 from providers.base import (
     ChatMessage,
@@ -72,6 +73,7 @@ class _Prepared:
     request: ProviderRequest
     route: RouteDecision
     masker: Masker | None
+    prompt: str  # what the user wrote, as the models and the judges see it (masked)
 
 
 def _elapsed_ms(start: float) -> int:
@@ -100,16 +102,20 @@ class Pipeline:
         max_output_tokens: int,
         store_content: bool = False,
         judge_price: Price | None = None,
+        safety_price: Price | None = None,
         output_guard: OutputGuard | None = None,
+        output_safety: OutputSafety | None = None,
         injection_detector: InjectionDetector | None = None,
     ) -> None:
         self._guard = guard
         self._detector = injection_detector
         self._output_guard = output_guard if output_guard and output_guard.enabled else None
+        self._output_safety = output_safety
         self._router = router
         self._providers = providers
         self._prices = prices
         self._judge_price = judge_price or Price()
+        self._safety_price = safety_price or Price()
         self._max_output_tokens = max_output_tokens
         self._store_content = store_content
 
@@ -141,7 +147,9 @@ class Pipeline:
             )
             if response is not None:
                 baseline = self._baseline_cost(response)
-                response, output_action = self._screen_output(recorder, response, masker)
+                response, output_action = await self._screen_output(
+                    recorder, response, masker, prepared.prompt
+                )
                 return Completed(
                     response,
                     route,
@@ -290,7 +298,7 @@ class Pipeline:
             max_tokens=min(max_tokens or self._max_output_tokens, self._max_output_tokens),
             temperature=temperature,
         )
-        return _Prepared(request, route, masker)
+        return _Prepared(request, route, masker, user_text)
 
     async def _classify(self, guard: GuardResult, text: str) -> tuple[GuardResult, dict]:
         """The classifier's second look at a request the rules let through.
@@ -312,10 +320,18 @@ class Pipeline:
             return GuardResult(GuardAction.BLOCK, "prompt_injection:classifier", score), detail
         return GuardResult(guard.action, guard.reason, score), detail
 
-    def _screen_output(
-        self, recorder: TraceRecorder, response: ProviderResponse, masker: Masker | None
+    async def _screen_output(
+        self,
+        recorder: TraceRecorder,
+        response: ProviderResponse,
+        masker: Masker | None,
+        prompt: str,
     ) -> tuple[ProviderResponse, GuardAction | None]:
-        """Run the output guard, then give the client its own values back."""
+        """Run the output guard and the harm judge, then give the client its own values back.
+
+        The harm judge reads the answer after the guard has redacted it, so personal data the
+        model produced never goes to a judge either.
+        """
         content, finish_reason, action = response.content, response.finish_reason, None
         if self._output_guard is not None:
             start = time.perf_counter()
@@ -329,9 +345,38 @@ class Pipeline:
             content, action = check.content, check.action
             if action is GuardAction.BLOCK:
                 finish_reason = "content_filter"
+        if self._output_safety is not None and action is not GuardAction.BLOCK:
+            verdict = await self._output_safety.check(prompt, content)
+            self._record_safety(recorder, verdict)
+            if verdict.harmful:
+                content, action, finish_reason = "", GuardAction.BLOCK, "content_filter"
+            elif action is None:
+                action = GuardAction.ALLOW
         if masker is not None:
             content = masker.restore(content)
         return replace(response, content=content, finish_reason=finish_reason), action
+
+    def _record_safety(self, recorder: TraceRecorder, verdict: SafetyVerdict) -> None:
+        detail: dict = {
+            "reason": verdict.reason,
+            "policy_version": POLICY_VERSION,
+            "threshold": self._output_safety.config.threshold,
+        }
+        if verdict.error:
+            detail["error"] = verdict.error
+        if verdict.probabilities:
+            detail["probabilities"] = verdict.probabilities
+        recorder.record(
+            "output_safety",
+            "error" if verdict.error else "harmful" if verdict.harmful else "safe",
+            confidence=verdict.p_harmful,
+            model=verdict.model,
+            prompt_tokens=verdict.input_tokens or None,
+            completion_tokens=verdict.output_tokens or None,
+            cost_usd=self._safety_price.cost(verdict.input_tokens, verdict.output_tokens),
+            latency_ms=verdict.latency_ms,
+            detail=detail,
+        )
 
     def _baseline_cost(self, response: ProviderResponse) -> float | None:
         price = self._prices.get("frontier", Price())
