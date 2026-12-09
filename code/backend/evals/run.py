@@ -6,9 +6,10 @@
     # real models: set SMALL_PROVIDER / FRONTIER_PROVIDER / JUDGE_PROVIDER in .env, then
     ALLOW_LIVE_CALLS=1 uv run python -m evals.run collect --name real --budget-usd 0.25
 
-`collect` is the only step that can call models. With anything other than the mock providers it
-refuses to run unless ALLOW_LIVE_CALLS=1 is set in the shell AND --budget-usd is given
-(--dry-run prints the estimate and calls nothing). `report` only reads the cache.
+`collect` is the only step that can call paid models. With anything other than the mock providers
+it refuses to run unless ALLOW_LIVE_CALLS=1 is set in the shell AND --budget-usd is given
+(--dry-run prints the estimate and calls nothing). `resmall` only calls a server on this machine
+and refuses any other address. `report` only reads the cache.
 """
 
 import argparse
@@ -25,6 +26,7 @@ from dotenv import dotenv_values
 from pydantic import ValidationError
 from pydantic_settings.exceptions import SettingsError
 
+from evals import resmall as resmall_mod
 from evals.cache import CacheMeta, EvalCache
 from evals.check import describe_load_errors, describe_raw_values, diagnose
 from evals.collect import JudgeTarget, ModelTarget, collect, estimate, pending_items
@@ -37,6 +39,7 @@ from gateway.pipeline import Price
 from gateway.settings import Settings
 from gateway.wiring import build_judge, build_registry, judge_price
 from providers.llm_judge import MAX_JUDGE_TOKENS, PROMPT_VERSION
+from providers.openai_compat import OpenAICompatProvider
 from router.policy import get_policy
 
 DEFAULT_DATASET = "evals/datasets/routing_v1.jsonl"
@@ -349,6 +352,48 @@ def _cmd_rejudge(
     return EXIT_OK
 
 
+def _cmd_resmall(args: argparse.Namespace, log: Callable[[str], None]) -> int:
+    """Small-model-only collection from a self-served server, over answers from another cache."""
+    if args.name == args.source:
+        print("error: --name must differ from --source", file=sys.stderr)
+        return EXIT_ERROR
+    if not resmall_mod.is_loopback(args.base_url):
+        print(
+            "error: resmall is for a server on this machine (localhost / 127.0.0.1); "
+            "use `collect` for hosted models, which can cost money.",
+            file=sys.stderr,
+        )
+        return EXIT_REFUSED
+    source = EvalCache(args.cache_dir, args.source)
+    meta, records = source.read_meta(), source.load()
+    if meta is None or not records:
+        print(f"No collected data for '{args.source}' in {args.cache_dir}.", file=sys.stderr)
+        return EXIT_ERROR
+    items = select_items(load_items(args.dataset), args.limit)
+    provider = OpenAICompatProvider(
+        "slm", base_url=args.base_url, model=args.model, timeout_s=args.timeout
+    )
+    small = ModelTarget(provider, f"slm:{args.model}@{args.base_url}", Price())
+    target = EvalCache(args.cache_dir, args.name)
+    todo = resmall_mod.pending(items, records, target.load(), meta, small)
+    print(
+        f"{len(items)} items, {len(todo)} to answer with {args.model} at {args.base_url} "
+        f"(local, no cost; frontier answers and judge decisions come from '{args.source}')"
+    )
+    if args.dry_run:
+        print("dry run: nothing was called")
+        return EXIT_OK
+    target.write_meta(
+        resmall_mod.target_meta(args.name, datetime.now(UTC).isoformat(), meta, small)
+    )
+    stats = asyncio.run(resmall_mod.resmall(items, records, meta, target, small, progress=log))
+    print(
+        f"answered {stats.collected}, reused {stats.reused}, not in source {stats.missing}, "
+        f"failed {len(stats.failed_items)}, empty {len(stats.empty_answers)}"
+    )
+    return EXIT_OK
+
+
 def _cmd_report(args: argparse.Namespace) -> int:
     items = load_items(args.dataset)
     cache = EvalCache(args.cache_dir, args.name)
@@ -535,6 +580,17 @@ def main(
         "--dry-run", action="store_true", help="print the estimate, call nothing"
     )
 
+    resmall_p = sub.add_parser(
+        "resmall", help="answer with a self-served small model, keep the rest from a source cache"
+    )
+    named(resmall_p)
+    resmall_p.add_argument("--source", required=True, help="cache to take frontier + judge from")
+    resmall_p.add_argument("--model", required=True, help="model name the local server expects")
+    resmall_p.add_argument("--base-url", default="http://localhost:8001/v1")
+    resmall_p.add_argument("--timeout", type=float, default=120.0, help="seconds per request")
+    resmall_p.add_argument("--limit", type=int, help="use a deterministic sample of N items")
+    resmall_p.add_argument("--dry-run", action="store_true", help="print the plan, call nothing")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -547,6 +603,8 @@ def main(
             return _cmd_recommend(args)
         if args.command == "rejudge":
             return _cmd_rejudge(args, environ, settings or Settings(), print)
+        if args.command == "resmall":
+            return _cmd_resmall(args, print)
         return _cmd_report(args)
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
