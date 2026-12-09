@@ -22,7 +22,7 @@ FastAPI 기반 **LLM 게이트웨이**: 입력 가드 → 라우팅 엔진 → �
 
 - Python 3.11+, FastAPI, Pydantic v2, pytest, ruff
 - 웹 화면: React + Vite + TypeScript, vitest (`code/frontend`). 의존성은 `package.json`/`package-lock.json`으로 관리한다.
-- 저장소: trace는 SQLite(기본) 또는 PostgreSQL. 벡터 DB(pgvector·Qdrant)는 RAG를 할 때 정하고 `docs/architecture.md`의 결정 기록에 남긴다.
+- 저장소: trace는 SQLite(기본) 또는 PostgreSQL. RAG는 벡터 DB 없이 SQLite 파일과 로컬 임베딩을 쓴다(결정 기록 2026-12-10, `docs/architecture.md`).
 - 의존성은 `pyproject.toml`로 관리하고 꼭 필요한 것만 추가한다. 새 의존성을 추가할 땐 이유를 한 줄로 설명한다.
 
 ## 명령어
@@ -46,6 +46,11 @@ ALLOW_LIVE_CALLS=1 uv run python -m scripts.stream_latency --repeats 3
 # 유해한 답 판정 평가(BeaverTails는 data/raw/output_guard/ 에 직접 받아 둔다): build → answers → collect → report. 실호출은 answers·collect
 uv run python -m evals.output_safety_eval build
 uv run python -m evals.output_safety_eval report            # 캐시만 읽음
+# 문서 검색(RAG): 저장소 마크다운을 색인(train 그룹, 돈 안 듦) → 질문 47개로 측정. 실호출은 answers만
+uv run --group train python -m rag.build --root ../.. --out data/rag/index.sqlite3
+uv run --group train python -m evals.rag_eval retrieve
+ALLOW_LIVE_CALLS=1 uv run python -m evals.rag_eval answers   # 소형 모델 70건, 비용 발생
+uv run python -m evals.rag_eval report                       # 캐시만 읽음
 ```
 
 - `--target jev`는 실제 라우팅 질문(easy/hard)을 Jev에 1회 보낸다. 2026-10-13에 실제로 실행해 어댑터가 맞는 것을 확인했다.

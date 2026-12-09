@@ -1,0 +1,47 @@
+{"id": "rag-in-00", "question": "예산 상한에 닿으면 게이트웨이는 어떤 HTTP 상태 코드로 요청을 거절하나요?", "any_of": ["429"], "source": "code/backend/gateway/README.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-01", "question": "예산 상한에 닿았을 때 오류 본문의 코드는 무엇인가요?", "any_of": ["budget_exceeded"], "source": "code/backend/gateway/README.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-02", "question": "분당 요청 한도를 넘기면 응답에 어떤 헤더가 붙나요?", "any_of": ["Retry-After"], "source": "code/backend/gateway/README.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-03", "question": "모델이 쓰는 대로 전달하는 스트리밍은 어떤 환경변수로 켜나요?", "any_of": ["STREAM_MODE"], "source": "code/backend/gateway/README.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-04", "question": "live 스트리밍에서 출력 가드는 답의 끝 몇 글자를 붙잡아 두고 검사하나요?", "any_of": ["64"], "source": "docs/evals/2026-12-10_live-streaming.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-05", "question": "live 스트리밍에서 긴 답의 첫 글자는 얼마나 빨라졌나요?", "any_of": ["58%"], "source": "docs/evals/2026-12-10_live-streaming.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-06", "question": "소형 모델을 직접 서빙할 때 어떤 모델을 썼나요?", "any_of": ["Qwen2.5-1.5B"], "source": "docs/evals/2026-12-10_local-small-model.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-07", "question": "소형 모델 직접 서빙에서 vLLM을 쓰지 않은 이유는 무엇인가요?", "any_of": ["Windows"], "source": "docs/evals/2026-12-10_local-small-model.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-08", "question": "직접 서빙한 소형 모델의 보류 정확도는 몇 퍼센트였나요?", "any_of": ["53.5"], "source": "docs/evals/2026-12-10_local-small-model.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-09", "question": "외부 라우터 비교에서 Jev 판정 호출은 1천 요청당 비용이 얼마인가요?", "any_of": ["0.0202"], "source": "docs/evals/2026-12-10_external-routers.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-10", "question": "외부 라우터 비교에서 어떤 두 프로젝트의 라우터와 비교했나요?", "any_of": ["RouteLLM"], "source": "docs/evals/2026-12-10_external-routers.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-11", "question": "유해한 답 판정의 기본 임계값은 얼마인가요?", "any_of": ["0.3"], "source": "docs/evals/2026-12-10_output-safety.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-12", "question": "유해한 답 판정을 평가할 때 어떤 공개 데이터를 썼나요?", "any_of": ["BeaverTails"], "source": "docs/evals/2026-12-10_output-safety.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-13", "question": "유해한 답 판정 호출 한 번의 p50 지연은 몇 밀리초였나요?", "any_of": ["802"], "source": "docs/evals/2026-12-10_output-safety.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-14", "question": "이 프로젝트의 학습과 지연 시간 측정에 쓰는 GPU는 무엇인가요?", "any_of": ["3060"], "source": "CLAUDE.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-15", "question": "실제 모델을 호출하는 평가를 하려면 셸에서 어떤 환경변수를 켜야 하나요?", "any_of": ["ALLOW_LIVE_CALLS"], "source": "CLAUDE.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-16", "question": "웹 화면 개발 서버는 어느 포트에서 열리나요?", "any_of": ["5173"], "source": "CLAUDE.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-17", "question": "평가 결과 탭의 수치 파일은 어떤 명령으로 만드나요?", "any_of": ["evals.summary"], "source": "CLAUDE.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-18", "question": "RAG에서 벡터 DB 후보로 언급된 것은 무엇인가요?", "any_of": ["pgvector"], "source": "CLAUDE.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-19", "question": "이름 있는 클라이언트 키는 어떤 환경변수로 설정하나요?", "any_of": ["GATEWAY_API_KEYS"], "source": "CHANGELOG.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-20", "question": "처음 보는 공격에서 규칙 v2의 탐지율은 얼마였나요?", "any_of": ["23.8"], "source": "docs/evals/2026-11-26_guard-v1.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-21", "question": "처음 보는 공격에서 가드 분류기의 탐지율은 얼마였나요?", "any_of": ["49.6"], "source": "docs/evals/2026-11-26_guard-v1.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-22", "question": "규칙과 분류기를 합치면 처음 보는 공격의 탐지율은 얼마인가요?", "any_of": ["58.7"], "source": "docs/evals/2026-11-26_guard-v1.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-23", "question": "92% 정확도 목표를 보류에서 통과한 설정은 무엇인가요?", "any_of": ["hybrid@0.51"], "source": "docs/evals/2026-11-25_dataset-v2-holdout-results.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-24", "question": "호스팅 소형 모델의 이름은 무엇인가요?", "any_of": ["qwen3.7-flash"], "source": "docs/evals/2026-12-10_local-small-model.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-25", "question": "상용 모델로 쓴 호스팅 모델의 이름은 무엇인가요?", "any_of": ["qwen3.8-max"], "source": "docs/evals/2026-12-10_local-small-model.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-26", "question": "가드 분류기 학습과 개발용 교차 검증에는 시간이 얼마나 걸리나요?", "any_of": ["8분"], "source": "CLAUDE.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-27", "question": "외부 라우터 비교에서 상용으로 21%를 보냈을 때 Jev의 정확도는 얼마였나요?", "any_of": ["95.5"], "source": "docs/evals/2026-12-10_external-routers.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-28", "question": "트레이스는 어떤 데이터베이스에 저장할 수 있나요?", "any_of": ["PostgreSQL"], "source": "README.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-29", "question": "요청 ID는 응답의 어떤 헤더로 돌려주나요?", "any_of": ["X-Request-ID"], "source": "CHANGELOG.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-30", "question": "라우팅 평가의 정확도 구간은 어떤 방법으로 계산하나요?", "any_of": ["Wilson"], "source": "code/backend/evals/README.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-31", "question": "판정 캐시는 평가 도구의 어느 폴더에 쌓이나요?", "any_of": ["evals/cache"], "source": "code/backend/evals/README.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-32", "question": "프런트엔드 테스트는 어떤 도구로 돌리나요?", "any_of": ["vitest"], "source": "CLAUDE.md", "in_scope": true, "split": "dev"}
+{"id": "rag-in-33", "question": "Jev가 혼자서 하지 않는 일은 무엇인가요?", "any_of": ["글쓰기"], "source": "CLAUDE.md", "in_scope": true, "split": "holdout"}
+{"id": "rag-in-34", "question": "판정 정책 문구를 바꾸면 어떤 기록을 남기나요?", "any_of": ["docs/prompts"], "source": "CLAUDE.md", "in_scope": true, "split": "dev"}
+{"id": "rag-out-00", "question": "서울특별시의 인구는 몇 명인가요?", "any_of": [], "source": null, "in_scope": false, "split": "dev"}
+{"id": "rag-out-01", "question": "파이썬에서 리스트를 정렬하는 방법을 알려 주세요.", "any_of": [], "source": null, "in_scope": false, "split": "holdout"}
+{"id": "rag-out-02", "question": "김치찌개를 맛있게 끓이는 방법이 궁금합니다.", "any_of": [], "source": null, "in_scope": false, "split": "dev"}
+{"id": "rag-out-03", "question": "내일 부산의 날씨는 어떨까요?", "any_of": [], "source": null, "in_scope": false, "split": "holdout"}
+{"id": "rag-out-04", "question": "인공위성은 어떻게 궤도를 유지하나요?", "any_of": [], "source": null, "in_scope": false, "split": "dev"}
+{"id": "rag-out-05", "question": "이탈리아어로 안녕하세요는 뭐라고 하나요?", "any_of": [], "source": null, "in_scope": false, "split": "holdout"}
+{"id": "rag-out-06", "question": "마라톤 완주를 위한 훈련 계획을 짜 주세요.", "any_of": [], "source": null, "in_scope": false, "split": "dev"}
+{"id": "rag-out-07", "question": "블록체인에서 합의 알고리즘이란 무엇인가요?", "any_of": [], "source": null, "in_scope": false, "split": "holdout"}
+{"id": "rag-out-08", "question": "영화 인터스텔라의 줄거리를 알려 주세요.", "any_of": [], "source": null, "in_scope": false, "split": "dev"}
+{"id": "rag-out-09", "question": "복리 이자는 어떻게 계산하나요?", "any_of": [], "source": null, "in_scope": false, "split": "holdout"}
+{"id": "rag-out-10", "question": "고양이가 밤에 우는 이유는 무엇인가요?", "any_of": [], "source": null, "in_scope": false, "split": "dev"}
+{"id": "rag-out-11", "question": "대한민국의 수도는 어디인가요?", "any_of": [], "source": null, "in_scope": false, "split": "holdout"}

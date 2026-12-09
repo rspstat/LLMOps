@@ -20,6 +20,7 @@ const STAGE_LABEL: Record<string, string> = {
   guard: "입력 가드",
   judge: "판정",
   router: "라우터",
+  retrieval: "문서 검색",
   provider: "모델 호출",
   output_guard: "출력 가드",
   output_safety: "출력 안전 판정",

@@ -26,6 +26,7 @@ _DETAIL_FIELDS = frozenset(
         "p_easy",
         "probabilities",
         "rule_hint",
+        "passages",
     }
 )
 

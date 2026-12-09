@@ -13,6 +13,7 @@ from gateway.web import DEFAULT_WEB_DIR, register_web_ui
 from gateway.wiring import build_pipeline, build_registry
 from providers.decision import DecisionProvider
 from providers.registry import ProviderRegistry
+from rag.index import Retriever
 
 
 def create_app(
@@ -22,6 +23,7 @@ def create_app(
     providers: ProviderRegistry | None = None,
     judge: DecisionProvider | None = None,
     safety_judge: DecisionProvider | None = None,
+    retriever: Retriever | None = None,
     web_dir: Path = DEFAULT_WEB_DIR,
 ) -> FastAPI:
     """Build the gateway. `trace_store`, `providers`, `judge`, `web_dir` let tests inject fakes."""
@@ -38,7 +40,7 @@ def create_app(
         monthly_usd=settings.budget_monthly_usd,
     )
     app.state.pipeline = build_pipeline(
-        settings, providers or build_registry(settings), judge, safety_judge
+        settings, providers or build_registry(settings), judge, safety_judge, retriever
     )
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)

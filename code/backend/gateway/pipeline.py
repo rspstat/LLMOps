@@ -21,6 +21,8 @@ from providers.base import (
     estimate_tokens,
 )
 from providers.registry import ProviderRegistry
+from rag.context import build_context
+from rag.index import Hit, Retriever
 from router.base import JudgeRecord, RouteDecision, Router
 
 logger = logging.getLogger("llmops.pipeline")
@@ -103,6 +105,9 @@ class Pipeline:
         store_content: bool = False,
         judge_price: Price | None = None,
         safety_price: Price | None = None,
+        retriever: Retriever | None = None,
+        retrieval_top_k: int = 3,
+        retrieval_min_score: float = 0.0,
         output_guard: OutputGuard | None = None,
         output_safety: OutputSafety | None = None,
         injection_detector: InjectionDetector | None = None,
@@ -116,6 +121,9 @@ class Pipeline:
         self._prices = prices
         self._judge_price = judge_price or Price()
         self._safety_price = safety_price or Price()
+        self._retriever = retriever
+        self._retrieval_top_k = retrieval_top_k
+        self._retrieval_min_score = retrieval_min_score
         self._max_output_tokens = max_output_tokens
         self._store_content = store_content
 
@@ -293,12 +301,54 @@ class Pipeline:
             detail={"reason": route.reason, **route.detail},
         )
 
+        # Reference passages go to the model only; the router judged the question as asked.
+        question = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        hits = await self._retrieve(recorder, question)
+        if hits:
+            messages = [ChatMessage("system", build_context(hits)), *messages]
         request = ProviderRequest(
             messages=tuple(messages),
             max_tokens=min(max_tokens or self._max_output_tokens, self._max_output_tokens),
             temperature=temperature,
         )
         return _Prepared(request, route, masker, user_text)
+
+    async def _retrieve(self, recorder: TraceRecorder, question: str) -> list[Hit]:
+        """The document passages worth giving the model with this question, best first.
+
+        Searching runs locally. If it fails the request goes on without passages and the trace
+        says so, as with the router's judge. The trace keeps where the passages came from and
+        how well they matched, not their text.
+        """
+        if self._retriever is None or not question.strip():
+            return []
+        start = time.perf_counter()
+        try:
+            found = await self._retriever.search(question, self._retrieval_top_k)
+        except Exception as exc:  # a broken search must not take request serving down
+            logger.warning("retrieval failed: %s", type(exc).__name__)
+            recorder.record(
+                "retrieval",
+                "error",
+                latency_ms=_elapsed_ms(start),
+                detail={"retriever": self._retriever.name, "error": type(exc).__name__},
+            )
+            return []
+        hits = [h for h in found if h.score >= self._retrieval_min_score]
+        best = max((h.score for h in found), default=None)
+        recorder.record(
+            "retrieval",
+            "hit" if hits else "miss",
+            confidence=best,
+            latency_ms=_elapsed_ms(start),
+            detail={
+                "retriever": self._retriever.name,
+                "k": self._retrieval_top_k,
+                "min_score": self._retrieval_min_score,
+                "passages": [{"id": h.chunk.id, "score": round(h.score, 4)} for h in hits],
+            },
+        )
+        return hits
 
     async def _classify(self, guard: GuardResult, text: str) -> tuple[GuardResult, dict]:
         """The classifier's second look at a request the rules let through.

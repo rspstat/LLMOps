@@ -93,6 +93,16 @@ class Settings(BaseSettings):
     guard_output_harm_threshold: float = Field(default=0.3, ge=0.0, le=1.0)
     guard_output_harm_on_error: Literal["allow", "block"] = "allow"
 
+    # Retrieval-augmented answers (rag/): empty = off. The index is built from the project
+    # documents with `python -m rag.build` and read when the gateway starts. The question is
+    # embedded locally (needs `uv sync --group train`); the passages that score at least
+    # `rag_min_score` (cosine similarity) are given to the model as untrusted reference text.
+    # The default is the cut chosen on the development questions (docs/evals/2026-12-10_rag.md);
+    # it depends on the embedding model and the documents, so re-measure after changing either.
+    rag_index_path: str = ""
+    rag_top_k: int = Field(default=3, ge=1, le=10)
+    rag_min_score: float = Field(default=0.814, ge=0.0, le=1.0)
+
     # Router. `rules` = stage-1 behaviour (no judge calls); `hybrid` = rule hit is final, otherwise
     # ask the judge; `judge_only` = always ask the judge (to compare it against the rules).
     router_mode: Literal["rules", "hybrid", "judge_only"] = "rules"

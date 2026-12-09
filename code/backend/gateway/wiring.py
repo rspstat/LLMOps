@@ -12,6 +12,7 @@ from providers.mock import MockProvider
 from providers.mock_decision import MockDecisionProvider
 from providers.openai_compat import OpenAICompatProvider
 from providers.registry import ProviderRegistry
+from rag.index import Retriever
 from router.base import Router
 from router.hybrid_router import HybridConfig, HybridRouter
 from router.policy import get_policy
@@ -115,6 +116,17 @@ def build_output_safety(
     )
 
 
+def build_retriever(settings: Settings) -> Retriever | None:
+    """The document search, or None when RAG_INDEX_PATH is empty. Loading fails at startup."""
+    if not settings.rag_index_path:
+        return None
+    from rag.embedding import E5Embedder  # needs the train group; imported only when used
+    from rag.index import Index, IndexRetriever
+
+    index = Index(settings.rag_index_path)
+    return IndexRetriever(index, E5Embedder(index.model))
+
+
 def build_router(settings: Settings, judge: DecisionProvider | None = None) -> Router:
     rules = RuleRouter(
         RouterConfig(
@@ -141,6 +153,7 @@ def build_pipeline(
     registry: ProviderRegistry,
     judge: DecisionProvider | None = None,
     safety_judge: DecisionProvider | None = None,
+    retriever: Retriever | None = None,
 ) -> Pipeline:
     return Pipeline(
         guard=InputGuard(
@@ -161,6 +174,9 @@ def build_pipeline(
             )
         ),
         output_safety=build_output_safety(settings, safety_judge),
+        retriever=retriever or build_retriever(settings),
+        retrieval_top_k=settings.rag_top_k,
+        retrieval_min_score=settings.rag_min_score,
         router=build_router(settings, judge),
         injection_detector=build_injection_detector(settings),
         judge_price=judge_price(settings),

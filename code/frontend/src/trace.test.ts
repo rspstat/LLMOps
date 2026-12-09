@@ -93,6 +93,7 @@ describe("describeStep", () => {
   it("labels the known stages and passes unknown ones through", () => {
     expect(stageLabel("output_guard")).toBe("출력 가드");
     expect(stageLabel("output_safety")).toBe("출력 안전 판정");
+    expect(stageLabel("retrieval")).toBe("문서 검색");
     expect(stageLabel("later_stage")).toBe("later_stage");
   });
 });
