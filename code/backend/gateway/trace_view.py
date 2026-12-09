@@ -19,6 +19,8 @@ _DETAIL_FIELDS = frozenset(
         "provider",
         "fallback",
         "finish_reason",
+        "streamed",
+        "first_token_ms",
         "policy_version",
         "threshold",
         "p_easy",

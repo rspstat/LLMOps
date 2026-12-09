@@ -4,7 +4,7 @@
 
 | 파일 | 하는 일 |
 |---|---|
-| `base.py` | 생성 모델 인터페이스(`Provider`)와 오류(`ProviderError`) |
+| `base.py` | 생성 모델 인터페이스(`Provider`, 스트리밍을 할 수 있으면 `StreamingProvider`: `stream()`이 `StreamDelta`들과 마지막 `StreamDone`을 낸다)와 오류(`ProviderError`) |
 | `openai_compat.py` | OpenAI 호환 `/chat/completions` 서버(OpenAI, 호스팅 API, vLLM·Ollama) |
 | `mock.py` | 오프라인 가짜 모델(기본값, 장애 주입) |
 | `decision.py` | 판정기 인터페이스(`DecisionProvider`)와 답 검증 |

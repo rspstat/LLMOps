@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     budget_daily_usd: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     budget_monthly_usd: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     max_output_tokens: int = 1024
+    # `stream: true` requests. `buffered`: the whole answer is checked first and then sent in pieces
+    # (the first token waits for the full answer). `live`: pieces are passed on while the model
+    # writes, through a hold-back output guard; costs and the output-guard verdict then appear in
+    # the trace only, not in the response headers. See gateway/live_stream.py.
+    stream_mode: Literal["buffered", "live"] = "buffered"
     # Serve the built web UI (code/frontend/dist) at `/`. The page holds no secrets; the API
     # calls it makes still need the Bearer key. Turn it off to run the gateway as a pure API.
     web_ui_enabled: bool = True

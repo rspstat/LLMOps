@@ -4,11 +4,12 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from gateway.live_stream import LiveStream, open_stream
 from gateway.trace import TraceRecorder
 from guards.base import GuardAction, GuardResult
 from guards.detectors import InjectionDetector
 from guards.input_guard import InputGuard
-from guards.output_guard import OutputGuard
+from guards.output_guard import OutputGuard, StreamingOutputGuard
 from guards.pii import Masker, count_kinds, find_pii
 from providers.base import (
     ChatMessage,
@@ -16,6 +17,7 @@ from providers.base import (
     ProviderError,
     ProviderRequest,
     ProviderResponse,
+    estimate_tokens,
 )
 from providers.registry import ProviderRegistry
 from router.base import JudgeRecord, RouteDecision, Router
@@ -61,6 +63,15 @@ class Completed:
     baseline_cost_usd: float | None = None
     pii_masked: int = 0  # values replaced in the request before it left the gateway
     output_action: GuardAction | None = None  # None when the output guard is switched off
+
+
+@dataclass(frozen=True, slots=True)
+class _Prepared:
+    """A request that passed the input guard: what the provider loop needs."""
+
+    request: ProviderRequest
+    route: RouteDecision
+    masker: Masker | None
 
 
 def _elapsed_ms(start: float) -> int:
@@ -112,6 +123,112 @@ class Pipeline:
         client_request_id: str | None = None,
         client: str | None = None,
     ) -> Blocked | Completed:
+        prepared = await self._prepare(
+            recorder,
+            messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            client_request_id=client_request_id,
+            client=client,
+        )
+        if isinstance(prepared, Blocked):
+            return prepared
+        request, route, masker = prepared.request, prepared.route, prepared.masker
+        for index, candidate in enumerate(self._providers.failover_chain(route.route.value)):
+            price = self._prices.get(candidate.route or "", Price())
+            response = await self._attempt(
+                recorder, candidate.provider, request, route, price, fallback=index > 0
+            )
+            if response is not None:
+                baseline = self._baseline_cost(response)
+                response, output_action = self._screen_output(recorder, response, masker)
+                return Completed(
+                    response,
+                    route,
+                    candidate.provider.name,
+                    fallback_used=index > 0,
+                    baseline_cost_usd=baseline,
+                    pii_masked=sum(masker.counts.values()) if masker else 0,
+                    output_action=output_action,
+                )
+        raise ProviderUnavailableError("the routed provider and every fallback failed")
+
+    async def run_stream(
+        self,
+        recorder: TraceRecorder,
+        messages: Sequence[ChatMessage],
+        *,
+        max_tokens: int | None = None,
+        temperature: float | None = None,
+        client_request_id: str | None = None,
+        client: str | None = None,
+    ) -> Blocked | LiveStream:
+        """Like `run`, but the answer is handed over while the model writes it.
+
+        A provider is replaced by the next one only while nothing has arrived from it; once the
+        first item is in, that provider's answer is the answer and a later failure ends it where
+        it is. The provider and output-guard events are recorded when the stream ends.
+        """
+        prepared = await self._prepare(
+            recorder,
+            messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            client_request_id=client_request_id,
+            client=client,
+        )
+        if isinstance(prepared, Blocked):
+            return prepared
+        request, route, masker = prepared.request, prepared.route, prepared.masker
+        prompt_estimate = sum(estimate_tokens(m.content) for m in request.messages)
+        for index, candidate in enumerate(self._providers.failover_chain(route.route.value)):
+            start = time.perf_counter()
+            items = open_stream(candidate.provider, request)
+            try:
+                first = await anext(items)
+            except (ProviderError, StopAsyncIteration) as exc:
+                recorder.record(
+                    "provider",
+                    "error",
+                    latency_ms=_elapsed_ms(start),
+                    detail={
+                        "provider": candidate.provider.name,
+                        "route": route.route.value,
+                        "fallback": index > 0,
+                        "error": str(exc) or "the stream ended before its first item",
+                    },
+                )
+                continue
+            return LiveStream(
+                recorder=recorder,
+                provider=candidate.provider.name,
+                route=route,
+                fallback_used=index > 0,
+                price=self._prices.get(candidate.route or "", Price()),
+                baseline_price=self._prices.get("frontier", Price()),
+                masker=masker,
+                screen=StreamingOutputGuard(
+                    self._output_guard, hold=0 if self._output_guard is None else None
+                ),
+                first=first,
+                items=items,
+                started=start,
+                first_item_ms=_elapsed_ms(start),
+                prompt_estimate=prompt_estimate,
+            )
+        raise ProviderUnavailableError("the routed provider and every fallback failed")
+
+    async def _prepare(
+        self,
+        recorder: TraceRecorder,
+        messages: Sequence[ChatMessage],
+        *,
+        max_tokens: int | None,
+        temperature: float | None,
+        client_request_id: str | None,
+        client: str | None,
+    ) -> Blocked | _Prepared:
+        """Input guard and routing: everything before a model is called."""
         all_text = "\n".join(m.content for m in messages)
 
         start = time.perf_counter()
@@ -173,24 +290,7 @@ class Pipeline:
             max_tokens=min(max_tokens or self._max_output_tokens, self._max_output_tokens),
             temperature=temperature,
         )
-        for index, candidate in enumerate(self._providers.failover_chain(route.route.value)):
-            price = self._prices.get(candidate.route or "", Price())
-            response = await self._attempt(
-                recorder, candidate.provider, request, route, price, fallback=index > 0
-            )
-            if response is not None:
-                baseline = self._baseline_cost(response)
-                response, output_action = self._screen_output(recorder, response, masker)
-                return Completed(
-                    response,
-                    route,
-                    candidate.provider.name,
-                    fallback_used=index > 0,
-                    baseline_cost_usd=baseline,
-                    pii_masked=sum(masker.counts.values()) if masker else 0,
-                    output_action=output_action,
-                )
-        raise ProviderUnavailableError("the routed provider and every fallback failed")
+        return _Prepared(request, route, masker)
 
     async def _classify(self, guard: GuardResult, text: str) -> tuple[GuardResult, dict]:
         """The classifier's second look at a request the rules let through.

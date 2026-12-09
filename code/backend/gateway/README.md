@@ -53,6 +53,15 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 
 `"stream": true`이면 OpenAI와 같은 SSE(`data: {chat.completion.chunk}` … `data: [DONE]`)로 답한다. `stream_options.include_usage`도 지원하고 응답 헤더는 비스트리밍과 같다. **답 전체를 만든 뒤에 보낸다**: 출력 가드가 답 전체를 봐야 하고(조각에 걸친 카드번호는 되돌릴 수 없다) 실패한 모델은 클라이언트에 닿기 전에 다른 모델로 바꿔야 하기 때문이다. 그래서 첫 토큰 지연은 줄지 않는다. 입력 차단(400)과 모든 모델 실패(502)는 스트림을 요청해도 JSON 오류이다. openai 파이썬 SDK로 mock 게이트웨이에서 확인했다.
 
+### `STREAM_MODE=live` (선택)
+
+모델이 쓰는 대로 전달한다. 출력 가드는 끝의 64자를 붙잡아 두고 그 앞만 검사해 내보내므로(조각에 걸친 값도 잡는다) 이어 붙인 결과는 한 번에 검사한 결과와 같다. 달라지는 점:
+
+- 모델 교체는 **첫 조각이 오기 전**의 실패에만 한다. 그 뒤에 실패하면 이미 나간 글자는 두고 `error` 이벤트(`stream_interrupted`)와 `[DONE]`으로 끝낸다.
+- 헤더가 답보다 먼저 나가므로 `X-LLMOps-Cost-USD`, `-Baseline-Cost-USD`, `-Output-Guard`가 없고 `X-LLMOps-Stream: live`가 붙는다. 비용과 가드 결과는 trace(`provider`·`output_guard` 이벤트, 스트림이 끝난 뒤 기록), 대시보드, 예산에 들어간다.
+- 카나리가 나오면 그 자리에서 멈추고 `content_filter`로 끝낸다(카나리는 나가지 않는다). 클라이언트가 떠나면 trace에 `aborted`와 어림잡은 토큰이 남는다.
+- 실제 모델에서 첫 글자가 짧은 답에서 17%, 긴 답에서 58% 빨라졌다(n=3). 측정과 한계는 [기록](../../../docs/evals/2026-12-10_live-streaming.md).
+
 ## 오류 형식
 
 모든 오류 응답(401, 404, 405, 422, 500 포함)이 OpenAI와 같은 모양 `{"error": {"message", "type", "param", "code"}}` 하나이다. 그래서 OpenAI SDK의 예외 타입으로 그대로 올라온다. openai 파이썬 SDK 3.42.1로 확인했다: 401은 `AuthenticationError`, 요청 한도(429)는 `RateLimitError`, 입력 가드 차단(400)은 `BadRequestError`, 검증 오류(422)는 `UnprocessableEntityError`.

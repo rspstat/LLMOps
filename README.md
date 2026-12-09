@@ -83,7 +83,7 @@ OpenAI SDK의 `base_url`만 바꾸면 쓸 수 있는 LLM 중간 서버이다. �
 </td>
 <td valign="top">
 <b>OpenAI 호환 API</b><br>
-<code>POST /v1/chat/completions</code>와 <code>stream</code>을 지원한다. 스트리밍은 답 전체를 검사한 뒤 조각으로 보내는 호환 방식이다.
+<code>POST /v1/chat/completions</code>와 <code>stream</code>을 지원한다. 스트리밍은 기본이 답 전체를 검사한 뒤 조각으로 보내는 호환 방식이고, `STREAM_MODE=live`로 모델이 쓰는 대로 보낼 수 있다(첫 글자가 17~58% 빨라짐, [기록](docs/evals/2026-12-10_live-streaming.md)).
 </td>
 </tr>
 </table>
@@ -223,7 +223,7 @@ docs/              제품 정의, 설계와 결정, 평가 보고서, 트러블�
 - [x] **6. 벤치마크**: LLM 단독 대 하이브리드, Jev 대 [파인튜닝 분류기](docs/evals/2026-11-26_router-classifier.md) 대 [LLM judge](docs/evals/2026-11-26_llm-judge.md). 기본 판정기는 Jev
 - [x] **7. 마무리**: 대시보드 정리, [회고 초안](docs/retrospective.md)
 
-로드맵 밖에서 웹 대시보드, 예산 상한, 평가 결과 화면을 추가했다. 모델이 만드는 대로 보내는 스트리밍은 아직 없다. 소형 오픈소스 모델 직접 서빙은 Transformers로 해 보았고(vLLM은 시험하지 않음), RAG 연동은 방향만 있고 범위와 일정은 정하지 않았다.
+로드맵 밖에서 웹 대시보드, 예산 상한, 평가 결과 화면을 추가했다. 모델이 만드는 대로 보내는 스트리밍은 선택 모드(`STREAM_MODE=live`)로 더했다. 소형 오픈소스 모델 직접 서빙은 Transformers로 해 보았고(vLLM은 시험하지 않음), RAG 연동은 방향만 있고 범위와 일정은 정하지 않았다.
 
 ## 문서
 

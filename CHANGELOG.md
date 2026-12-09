@@ -6,6 +6,10 @@
 
 ### 추가
 
+- **스트리밍 live 모드** (2026-12-10): `STREAM_MODE=live`는 모델이 쓰는 대로 전달한다. 출력 가드는 끝 64자를 붙잡아 두고 검사하며, 첫 조각 전의 실패만 다른 모델로 바꾼다. 비용·가드 결과는 헤더 대신 trace에 남는다. 실제 모델에서 첫 글자 17~58% 단축(n=3). 기본은 `buffered` 그대로([기록](docs/evals/2026-12-10_live-streaming.md)).
+- **외부 라우터 비교** (2026-12-10): RouteLLM·LiteLLM의 기본 라우터와 Jev를 같은 데이터로 비교(`scripts/external_routers`). 저장된 점수와 캐시만 읽는다([기록](docs/evals/2026-12-10_external-routers.md)).
+- **소형 모델 직접 서빙** (2026-12-10): `scripts/slm_server.py`(Transformers)와 `evals.run resmall`. 1.5B 모델은 빠르고 공짜지만 정확도가 훨씬 낮다([기록](docs/evals/2026-12-10_local-small-model.md)).
+- **사람 라벨 검토표** (2026-12-10): `scripts/label_review`. 100문항을 무작위로 뽑아 AI 라벨을 가린 채 검토하고 일치도(Cohen's kappa)를 낸다.
 - **평가 결과 탭** (2026-11-28): 설정별 비교, 임계값에 따른 절감·정확도 곡선, 판정기 비교, 입력 가드 탐지율. `python -m evals.summary`가 저장해 둔 결과로 수치 파일을 만든다.
 - **예산 상한** (2026-11-28): `BUDGET_DAILY_USD`, `BUDGET_MONTHLY_USD`. 닿으면 429(`budget_exceeded`)와 `Retry-After`, 대시보드에 사용량 막대.
 - **웹 대시보드** (2026-11-28): 화면의 "대시보드" 탭과 `GET /v1/dashboard`. 입력한 키로 보낸 지난 요청의 합계, 아낀 금액, 처리 시간, 시간대별 요청·비용 그래프, 최근 50건과 단계별 기록. 절감 비교를 위해 답한 `provider` 이벤트에 `baseline_cost_usd`를 저장한다.

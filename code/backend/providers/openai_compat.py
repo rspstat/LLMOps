@@ -1,9 +1,17 @@
-from collections.abc import Mapping
+import json
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 import httpx
 
-from providers.base import ProviderError, ProviderRequest, ProviderResponse, estimate_tokens
+from providers.base import (
+    ProviderError,
+    ProviderRequest,
+    ProviderResponse,
+    StreamDelta,
+    StreamDone,
+    estimate_tokens,
+)
 
 _ERROR_BODY_LIMIT = 200
 
@@ -132,4 +140,94 @@ class OpenAICompatProvider:
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             finish_reason=str(choice.get("finish_reason") or "stop"),
+        )
+
+    async def stream(self, request: ProviderRequest) -> AsyncIterator[StreamDelta | StreamDone]:
+        """The answer as the server writes it (`stream: true`), ending with one `StreamDone`.
+
+        The same parameter adaptation as `complete` applies, and only while no byte of the answer
+        has been delivered. A server that ignores `stream` and returns one JSON body is handled
+        too: it arrives as a single delta. Token counts come from the final usage chunk
+        (`stream_options.include_usage`) and are estimated when the server leaves them out.
+        """
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout_s, transport=self._transport
+            ) as client:
+                for attempt in range(self._MAX_ADAPTATIONS + 1):
+                    payload = {
+                        **self._payload(request),
+                        "stream": True,
+                        "stream_options": {"include_usage": True},
+                    }
+                    async with client.stream(
+                        "POST", self._url, json=payload, headers=headers
+                    ) as response:
+                        if response.status_code >= 400:
+                            body = (await response.aread()).decode("utf-8", "replace")
+                            if (
+                                response.status_code == 400
+                                and attempt < self._MAX_ADAPTATIONS
+                                and self._adapt_to(body, request)
+                            ):
+                                continue
+                            raise ProviderError(
+                                f"{self.name}: HTTP {response.status_code}: "
+                                f"{body[:_ERROR_BODY_LIMIT]}"
+                            )
+                        async for item in self._read_stream(response, request):
+                            yield item
+                        return
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"{self.name}: stream failed ({type(exc).__name__})") from exc
+
+    async def _read_stream(
+        self, response: httpx.Response, request: ProviderRequest
+    ) -> AsyncIterator[StreamDelta | StreamDone]:
+        if "text/event-stream" not in response.headers.get("content-type", ""):
+            parsed = self._parse(
+                httpx.Response(200, content=await response.aread(), request=response.request),
+                request,
+            )
+            yield StreamDelta(parsed.content, parsed.model)
+            yield StreamDone(
+                parsed.model, parsed.prompt_tokens, parsed.completion_tokens, parsed.finish_reason
+            )
+            return
+
+        model, finish_reason, usage = self._model, "stop", {}
+        text = ""
+        async for line in response.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            try:
+                chunk = json.loads(data)
+            except ValueError as exc:
+                raise ProviderError(f"{self.name}: malformed stream chunk") from exc
+            if not isinstance(chunk, dict):
+                raise ProviderError(f"{self.name}: malformed stream chunk")
+            if error := chunk.get("error"):
+                raise ProviderError(f"{self.name}: {str(error)[:_ERROR_BODY_LIMIT]}")
+            model = str(chunk.get("model") or model)
+            usage = chunk.get("usage") or usage
+            for choice in chunk.get("choices") or []:
+                piece = (choice.get("delta") or {}).get("content")
+                if isinstance(piece, str) and piece:
+                    text += piece
+                    yield StreamDelta(piece, model)
+                if choice.get("finish_reason"):
+                    finish_reason = str(choice["finish_reason"])
+        prompt_tokens = usage.get("prompt_tokens")
+        completion_tokens = usage.get("completion_tokens")
+        yield StreamDone(
+            model,
+            prompt_tokens
+            if isinstance(prompt_tokens, int)
+            else sum(estimate_tokens(m.content) for m in request.messages),
+            completion_tokens if isinstance(completion_tokens, int) else estimate_tokens(text),
+            finish_reason,
         )

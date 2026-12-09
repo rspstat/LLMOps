@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -18,6 +19,24 @@ class ProviderRequest:
 @dataclass(frozen=True, slots=True)
 class ProviderResponse:
     content: str
+    model: str
+    prompt_tokens: int
+    completion_tokens: int
+    finish_reason: str = "stop"
+
+
+@dataclass(frozen=True, slots=True)
+class StreamDelta:
+    """A piece of the answer, as the model produces it. `model` is what the server reports."""
+
+    text: str
+    model: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class StreamDone:
+    """The last item of a stream: how it ended and what it cost in tokens."""
+
     model: str
     prompt_tokens: int
     completion_tokens: int
@@ -46,3 +65,18 @@ class Provider(Protocol):
     name: str
 
     async def complete(self, request: ProviderRequest) -> ProviderResponse: ...
+
+
+@runtime_checkable
+class StreamingProvider(Protocol):
+    """A provider that can hand over the answer while it is still being written.
+
+    `stream` yields `StreamDelta`s and ends with exactly one `StreamDone`. A failure before the
+    first delta (connection, HTTP status) raises `ProviderError` when the first item is awaited,
+    so the caller can still try another provider; a failure after it raises the same error
+    mid-stream, when nothing can be taken back.
+    """
+
+    name: str
+
+    def stream(self, request: ProviderRequest) -> AsyncIterator[StreamDelta | StreamDone]: ...
