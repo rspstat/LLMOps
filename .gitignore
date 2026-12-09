@@ -64,3 +64,4 @@ code/backend/evals/reports/
 # 라벨 검토용 표(생성물, 재생성 가능). 검토 결과 CSV만 커밋한다.
 code/backend/evals/review/*
 !code/backend/evals/review/results.csv
+.venv-external/
