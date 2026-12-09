@@ -73,7 +73,7 @@ POST /v1/chat/completions   (Authorization: Bearer <게이트웨이 키>)
 
 아래는 방향만 있고 범위와 일정을 정하지 않았다. 정해지면 FR로 올린다.
 
-- **소형 오픈소스 모델 직접 서빙**: 지금 소형 모델은 호스팅 API(`qwen3.7-flash`)이다. vLLM이나 Transformers로 직접 띄운 모델을 소형 경로에 연결하는 방향이다. 어댑터는 OpenAI 호환 서버를 받도록 만들어져 있지만 실제로 돌려 본 적은 없다.
+- **소형 오픈소스 모델 직접 서빙**: 2026-12-10에 Transformers로 `Qwen2.5-1.5B-Instruct`를 이 PC의 GPU에 띄워(`scripts/slm_server.py`) 소형 경로에 연결하고 끝에서 끝까지 확인했다. 기본 소형 모델은 여전히 호스팅 API(`qwen3.7-flash`)이다. 직접 서빙한 1.5B는 보류에서 단독 정확도 53.5%(호스팅 90.0%)라 같은 임계값에서 정확도가 71.0%로 떨어졌다([측정](evals/2026-12-10_local-small-model.md)). vLLM은 Windows에서 돌지 않고 WSL·Docker가 없어 시험하지 않았다.
 - **RAG 연동**: 벡터 DB(후보: Qdrant, pgvector)로 문서를 검색해 쓰는 방향이다. 어느 단계에 어떻게 붙일지는 정하지 않았다. 지금 코드에는 임베딩·검색 구현이 없다(`.env.example`의 `VECTOR_DB_URL`은 쓰이지 않는 자리 표시이다).
 
 ## 5. 비기능 요구사항

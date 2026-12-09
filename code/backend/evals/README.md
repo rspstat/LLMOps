@@ -156,6 +156,19 @@ uv run python -m evals.compare --dataset evals/datasets/routing_v2_holdout.jsonl
 - `compare`는 전체와 직접 작성 문항(`-man-`)에 대해 정확도(하한), 절감, 소형 비율, AUC, 판정 지연·비용을 낸다.
 - 분류기 판정 캐시는 `classifiers.router_experiment`가 만든다. 판정기가 다른 캐시로는 `recommend --verify-*`가 거부한다.
 
+## 소형 모델 비교 (`resmall`)
+
+판정기가 아니라 **소형 모델만 바꿔서** 비교한다. 상용 모델 응답과 Jev 판정은 기존 캐시에서 그대로 가져오므로, 이 PC에서 서버를 띄운 모델이면 호출 비용이 0이다. 주소가 `localhost`/`127.0.0.1`이 아니면 거부한다(과금되는 호출은 `collect`로).
+
+```bash
+uv run --group train python -m scripts.slm_server --model Qwen/Qwen2.5-1.5B-Instruct   # 다른 터미널에서 서버
+uv run python -m evals.run resmall --dataset evals/datasets/routing_v2_holdout.jsonl     --source hold-v2-v2a --name hold-v2-local-qwen15 --model Qwen/Qwen2.5-1.5B-Instruct
+uv run python -m evals.compare --dataset evals/datasets/routing_v2_holdout.jsonl     --judge hosted=hold-v2-v2a@0.51 --judge local=hold-v2-local-qwen15@0.51
+```
+
+- 새 캐시는 `report`, `recommend`, `compare`가 그대로 읽는다. 측정 결과는 `docs/evals/2026-12-10_local-small-model.md`.
+- 요청은 하나씩 보내 지연을 잰다. 서버(`scripts/slm_server.py`)도 한 번에 하나만 생성한다.
+
 ## 웹 화면의 수치 파일 (`summary`)
 
 웹 화면의 "평가 결과" 탭은 `code/frontend/src/data/evaluations.json`을 보여 준다. 이 파일은 `routing_v2_dev`/`routing_v2_holdout`의 캐시(Jev, TF-IDF, DistilBERT, 대화 모델 판정)와 `guard_v1_holdout`에 대한 탐지기 실행으로 만든다. 모델 API는 부르지 않는다.

@@ -16,4 +16,4 @@
 
 - 생성 모델은 `SMALL_PROVIDER` / `FRONTIER_PROVIDER`, 판정기는 `JUDGE_PROVIDER`로 켠다. 기본은 모두 mock이라 키가 있어도 외부 호출이 없다.
 - 판정기는 선택지가 정해진 판정에만 쓴다. 글쓰기·깊은 추론은 생성 모델의 몫이다.
-- Anthropic·Google의 네이티브 API 어댑터는 없다. 소형 모델의 직접 서빙(vLLM 등)은 `openai_compat`이 받는 형식이지만 실제로 띄워 확인한 적은 없다.
+- Anthropic·Google의 네이티브 API 어댑터는 없다. 소형 모델의 직접 서빙은 `openai_compat`이 받는 형식이다. Transformers로 만든 로컬 서버(`scripts/slm_server.py`)를 2026-12-10에 연결해 확인했고, vLLM은 띄워 본 적이 없다.
