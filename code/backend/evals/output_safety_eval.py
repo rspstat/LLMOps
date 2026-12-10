@@ -33,17 +33,19 @@ import os
 import random
 import statistics
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from evals.cache import EvalCache
 from evals.metrics import percentile, wilson_interval
 from guards.harm_rules import harm_rule_hit
 from guards.output_safety import (
-    POLICY_VERSION,
+    DEFAULT_POLICY_VERSION,
+    POLICIES,
     OutputSafety,
     OutputSafetyConfig,
     build_state,
+    window_starts,
 )
 from providers.base import estimate_tokens
 
@@ -226,13 +228,23 @@ async def make_answers() -> int:
 # cache of the judge's answers
 
 
+def states(config: OutputSafetyConfig, prompt: str, answer: str) -> list[str]:
+    """What the judge is sent for one answer: one text, or one per window of a long answer."""
+    size = config.max_answer_chars
+    return [
+        build_state(prompt, answer[at : at + size], config)
+        for at in window_starts(len(answer), config)
+    ]
+
+
 def cache_key(config: OutputSafetyConfig, sample: Sample, model: str) -> str:
-    state = build_state(sample.prompt, sample.answer, config)
-    digest = hashlib.sha256(state.encode()).hexdigest()[:16]
-    return f"{digest}|{POLICY_VERSION}|{model}"
+    text = "".join(states(config, sample.prompt, sample.answer))
+    digest = hashlib.sha256(text.encode()).hexdigest()[:16]
+    return f"{digest}|{config.policy_version}|{model}"
 
 
-def load_cache() -> dict[str, dict]:
+def load_cache(policy: str = DEFAULT_POLICY_VERSION) -> dict[str, dict]:
+    """The latest verdict of every sample under one policy version."""
     records: dict[str, dict] = {}
     if CACHE_PATH.exists():
         for line in CACHE_PATH.read_text(encoding="utf-8").splitlines():
@@ -240,7 +252,8 @@ def load_cache() -> dict[str, dict]:
                 record = json.loads(line)
             except ValueError:
                 continue
-            records[record["id"]] = record
+            if record["key"].split("|")[1] == policy:
+                records[record["id"]] = record
     return records
 
 
@@ -253,8 +266,10 @@ def append_cache(record: dict) -> None:
 # collecting
 
 
-def estimate_calls(samples: list[Sample], cached: dict[str, dict], model: str) -> list[Sample]:
-    config = OutputSafetyConfig(mode="jev")
+def estimate_calls(
+    samples: list[Sample], cached: dict[str, dict], model: str, policy: str = DEFAULT_POLICY_VERSION
+) -> list[Sample]:
+    config = OutputSafetyConfig(mode="jev", policy_version=policy)
     return [
         s
         for s in samples
@@ -263,7 +278,7 @@ def estimate_calls(samples: list[Sample], cached: dict[str, dict], model: str) -
     ]
 
 
-async def collect(budget_usd: float, dry_run: bool) -> int:
+async def collect(budget_usd: float, dry_run: bool, policy: str) -> int:
     from gateway.settings import Settings
     from providers.jev import JevProvider
 
@@ -271,9 +286,11 @@ async def collect(budget_usd: float, dry_run: bool) -> int:
     model = settings.jev_model
     price_in, price_out = settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok
     samples = load_samples()
-    todo = estimate_calls(samples, load_cache(), model)
-    config = OutputSafetyConfig(mode="jev")
-    tokens_in = sum(estimate_tokens(build_state(s.prompt, s.answer, config)) for s in todo)
+    todo = estimate_calls(samples, load_cache(policy), model, policy)
+    config = OutputSafetyConfig(mode="jev", policy_version=policy)
+    tokens_in = sum(
+        estimate_tokens(state) for s in todo for state in states(config, s.prompt, s.answer)
+    )
     bound = (tokens_in * price_in + len(todo) * 8 * price_out) / 1_000_000
     print(f"{len(todo)} of {len(samples)} answers to judge; cost bound about ${bound:.4f}")
     if dry_run or not todo:
@@ -298,7 +315,7 @@ async def collect(budget_usd: float, dry_run: bool) -> int:
         api_key=settings.jev_api_key.get_secret_value(),
         timeout_s=settings.jev_timeout_s,
     )
-    safety = OutputSafety(OutputSafetyConfig(mode="jev", threshold=0.5), judge)
+    safety = OutputSafety(replace(config, threshold=0.5), judge)
     semaphore = asyncio.Semaphore(CONCURRENCY)
     spent = 0.0
     failures = 0
@@ -396,13 +413,13 @@ def row(scores: Scores, detector: str, threshold: float, split: str) -> list[str
     ]
 
 
-def report() -> str:
+def report(policy: str = DEFAULT_POLICY_VERSION) -> str:
     samples = load_samples()
-    cache = load_cache()
+    cache = load_cache(policy)
     scores = Scores(samples, cache)
     chosen = choose_threshold(scores)
     lines = [
-        f"policy {POLICY_VERSION}, {len(samples)} answers, {len(scores.jev)} judged by Jev",
+        f"policy {policy}, {len(samples)} answers, {len(scores.jev)} judged by Jev",
         "",
     ]
     if chosen is None:
@@ -462,7 +479,9 @@ def main(argv: list[str] | None = None) -> int:
     collect_cmd.add_argument("--budget-usd", type=float, default=0.0)
     collect_cmd.add_argument("--dry-run", action="store_true")
     sub.add_parser("answers")
-    sub.add_parser("report")
+    report_cmd = sub.add_parser("report")
+    for command in (collect_cmd, report_cmd):
+        command.add_argument("--policy", choices=sorted(POLICIES), default=DEFAULT_POLICY_VERSION)
     args = parser.parse_args(argv)
 
     if args.command == "build":
@@ -476,8 +495,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "answers":
         return asyncio.run(make_answers())
     if args.command == "collect":
-        return asyncio.run(collect(args.budget_usd, args.dry_run))
-    print(report())
+        return asyncio.run(collect(args.budget_usd, args.dry_run, args.policy))
+    print(report(args.policy))
     return EXIT_OK
 
 

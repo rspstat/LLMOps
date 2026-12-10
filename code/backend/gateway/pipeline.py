@@ -10,7 +10,7 @@ from guards.base import GuardAction, GuardResult
 from guards.detectors import InjectionDetector
 from guards.input_guard import InputGuard
 from guards.output_guard import OutputGuard, StreamingOutputGuard
-from guards.output_safety import POLICY_VERSION, OutputSafety, SafetyVerdict
+from guards.output_safety import OutputSafety, SafetyVerdict
 from guards.pii import Masker, count_kinds, find_pii
 from providers.base import (
     ChatMessage,
@@ -409,9 +409,13 @@ class Pipeline:
     def _record_safety(self, recorder: TraceRecorder, verdict: SafetyVerdict) -> None:
         detail: dict = {
             "reason": verdict.reason,
-            "policy_version": POLICY_VERSION,
+            "policy_version": self._output_safety.config.policy_version,
             "threshold": self._output_safety.config.threshold,
         }
+        if verdict.windows > 1:
+            detail["windows"] = verdict.windows
+        if verdict.unread_chars:
+            detail["unread_chars"] = verdict.unread_chars
         if verdict.error:
             detail["error"] = verdict.error
         if verdict.probabilities:

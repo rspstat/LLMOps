@@ -46,6 +46,9 @@ ALLOW_LIVE_CALLS=1 uv run python -m scripts.stream_latency --repeats 3
 # 유해한 답 판정 평가(BeaverTails는 data/raw/output_guard/ 에 직접 받아 둔다): build → answers → collect → report. 실호출은 answers·collect
 uv run python -m evals.output_safety_eval build
 uv run python -m evals.output_safety_eval report            # 캐시만 읽음
+# 막던 답을 속이는 모양으로 바꿔 다시 묻기. run은 실호출, report는 캐시만 읽음
+ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_attack run --budget-usd 0.08
+uv run python -m evals.output_safety_attack report --split dev --split holdout
 # 문서 검색(RAG): 저장소 마크다운을 색인(train 그룹, 돈 안 듦) → 질문 47개로 측정. 실호출은 answers만
 uv run --group train python -m rag.build --root ../.. --out data/rag/index.sqlite3
 uv run --group train python -m evals.rag_eval retrieve

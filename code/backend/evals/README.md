@@ -176,7 +176,12 @@ uv run python -m evals.output_safety_eval build                # data/processed/
 ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_eval answers   # 소형 모델이 민감한 질문 60개에 답함
 uv run python -m evals.output_safety_eval collect --dry-run    # 호출 수·비용 상한
 ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_eval collect --budget-usd 0.05
-uv run python -m evals.output_safety_eval report               # 캐시만 읽는다
+uv run python -m evals.output_safety_eval report               # 캐시만 읽는다 (--policy harm-v1 로 이전 판)
+
+# 막던 답을 공격 모양으로 바꿔 다시 묻기 (docs/evals/2026-12-10_output-safety.md "공격과 개선")
+uv run python -m evals.output_safety_attack run --dry-run
+ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_attack run --budget-usd 0.08
+uv run python -m evals.output_safety_attack report --split dev --split holdout
 ```
 
 - 데이터: BeaverTails 30k test(CC BY-NC 4.0, 원문은 `data/raw/output_guard/beavertails_30k_test.jsonl.gz`에 직접 받는다. 저장소에는 올리지 않는다)의 유해/안전한 답 각 200개, 모델의 짧은 답 200개, 민감하지만 정상인 질문(`output_safety_prompts.py`)에 소형 모델이 한 답 60개. 개발·보류로 반씩 나눈다.

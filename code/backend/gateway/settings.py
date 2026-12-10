@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     # `allow` lets the answer through (the trace says so), `block` withholds it. The threshold
     # was chosen on the development half of docs/evals/2026-12-10_output-safety.md.
     guard_output_harm_mode: Literal["off", "rules", "jev", "hybrid"] = "off"
-    guard_output_harm_threshold: float = Field(default=0.3, ge=0.0, le=1.0)
+    guard_output_harm_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
     guard_output_harm_on_error: Literal["allow", "block"] = "allow"
 
     # Retrieval-augmented answers (rag/): empty = off. The index is built from the project
