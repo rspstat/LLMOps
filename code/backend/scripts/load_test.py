@@ -291,7 +291,10 @@ def stop(server: subprocess.Popen) -> None:
 
 
 @contextmanager
-def trace_database(store: str, folder: Path) -> Iterator[str]:
+def trace_database(store: str, folder: Path, url: str | None = None) -> Iterator[str]:
+    if url:  # a server somebody else runs
+        yield url
+        return
     if store == "sqlite":
         yield f"sqlite:///{(folder / 'traces.sqlite3').as_posix()}"
         return
@@ -311,11 +314,12 @@ def run(
     stream_mode: str,
     store: str = "sqlite",
     workers: int = 1,
+    url: str | None = None,
 ) -> int:
     port = free_port()
     with (
         tempfile.TemporaryDirectory(prefix="llmops-load-", ignore_cleanup_errors=True) as folder,
-        trace_database(store, Path(folder)) as database_url,
+        trace_database(store, Path(folder), url) as database_url,
     ):
         log = Path(folder) / "server.log"
         environment = os.environ | {
@@ -397,18 +401,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stream-mode", choices=["buffered", "live"], default="buffered")
     parser.add_argument("--store", choices=["sqlite", "postgres"], default="sqlite")
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument(
+        "--database-url", help="an empty, throw-away database to use instead of starting one"
+    )
     parser.add_argument("--serve", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.serve:
         serve(args.serve, args.workers)
         return 0
+    store = args.store
+    if args.database_url:
+        store = "sqlite" if args.database_url.startswith("sqlite:") else "postgres"
     return run(
         args.requests,
         args.concurrency,
         args.delay_ms,
         args.stream_mode,
-        args.store,
+        store,
         args.workers,
+        args.database_url,
     )
 
 

@@ -199,6 +199,26 @@ def test_cost_since_adds_up_every_clients_costs_from_the_boundary_on(store):
     assert store.cost_since(at(1.5)) == 0.0
 
 
+def test_threads_of_one_process_do_not_lock_each_other_out_of_sqlite(tmp_path, monkeypatch):
+    """Under load a thread could wait out SQLite's own timeout and lose its request's trace."""
+    store = SqliteTraceStore(tmp_path / "traces.sqlite3")
+    # No waiting inside SQLite, so that only the store's own queue keeps the writers apart.
+    monkeypatch.setattr(SqliteTraceStore, "_BUSY_TIMEOUT_S", 0, raising=False)
+    writers, each = 16, 20
+    barrier = Barrier(writers)
+
+    def write(writer):
+        barrier.wait()
+        for number in range(each):
+            store.write_many([make_event(f"req-{writer}-{number}")])
+
+    with ThreadPoolExecutor(writers) as pool:
+        list(pool.map(write, range(writers)))  # raises what a writer raised
+
+    with closing(sqlite3.connect(tmp_path / "traces.sqlite3")) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM trace_events").fetchone()[0] == writers * each
+
+
 def test_stored_times_have_a_fixed_width_even_on_a_whole_second():
     assert utc_iso(NOON) == "2026-11-28T12:00:00.000000+00:00"
     korea = timezone(timedelta(hours=9))

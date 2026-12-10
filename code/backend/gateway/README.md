@@ -4,7 +4,7 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 
 ## 인증과 요청 한도
 
-모든 보호된 요청은 `Authorization: Bearer <키>`이다. `GATEWAY_API_KEY`는 이름이 `default`인 키이고, 클라이언트마다 다른 키를 `GATEWAY_API_KEYS={"app-a": "...", "app-b": "..."}`로 더한다. 키가 하나도 없으면 전부 401이다. `RATE_LIMIT_PER_MINUTE`를 0보다 크게 두면 **키 이름마다** 60초 창에서 그 수만큼만 받고, 넘으면 429(`rate_limit_error` / `rate_limit_exceeded`)와 `Retry-After`를 돌려준다. 거절한 요청은 세지 않고 모델도 부르지 않는다. 횟수는 프로세스 메모리에 있어서 워커가 여럿이면 실제 한도가 그만큼 커진다. 프로세스를 여럿 띄울 때는 trace 저장소로 PostgreSQL을 쓴다(SQLite는 잠금 대기를 넘기면 그 요청의 기록을 잃는다). Windows에서는 uvicorn `--workers`가 불안정하므로 1개로 띄운다([부하 시험](../../../docs/evals/2026-12-10_load-test.md)).
+모든 보호된 요청은 `Authorization: Bearer <키>`이다. `GATEWAY_API_KEY`는 이름이 `default`인 키이고, 클라이언트마다 다른 키를 `GATEWAY_API_KEYS={"app-a": "...", "app-b": "..."}`로 더한다. 키가 하나도 없으면 전부 401이다. `RATE_LIMIT_PER_MINUTE`를 0보다 크게 두면 **키 이름마다** 60초 창에서 그 수만큼만 받고, 넘으면 429(`rate_limit_error` / `rate_limit_exceeded`)와 `Retry-After`를 돌려준다. 거절한 요청은 세지 않고 모델도 부르지 않는다. 횟수는 프로세스 메모리에 있어서 워커가 여럿이면 실제 한도가 그만큼 커진다. 프로세스를 여럿 띄울 때는 trace 저장소로 PostgreSQL을 쓴다. SQLite는 프로세스 안의 쓰기를 줄 세우지만 다른 프로세스와의 잠금 대기(10초)를 넘기면 그 요청의 기록을 잃고, 느린 디스크에서는 처리량도 제한된다(Docker volume에서 약 100 req/s). Windows에서는 uvicorn `--workers`가 불안정하므로 1개로 띄운다([부하 시험](../../../docs/evals/2026-12-10_load-test.md)).
 
 ## 예산 상한
 

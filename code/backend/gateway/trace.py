@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+import threading
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -204,26 +205,34 @@ def group_requests(request_ids: Sequence[str], rows: Iterable[Sequence]) -> list
 
 
 class SqliteTraceStore:
-    """File-backed SQLite store. Opens a short-lived connection per call, so it is thread-safe."""
+    """File-backed SQLite store. Opens a short-lived connection per call, so it is thread-safe.
+
+    SQLite lets one connection write at a time and the ones waiting retry in no particular order,
+    so under load one could wait out the timeout and its trace be lost. Writes of this process
+    therefore queue on a lock of their own; other processes still meet SQLite's timeout.
+    """
 
     # SQLite limits the number of parameters in one statement.
     _IDS_PER_QUERY = 500
+    _BUSY_TIMEOUT_S = 10  # how long SQLite itself waits for a lock another connection holds
 
     def __init__(self, path: str | Path) -> None:
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._writing = threading.Lock()
         with closing(self._connect()) as conn, conn:
             conn.execute(SCHEMA)
             conn.execute(FIRST_EVENT_INDEX)
             conn.execute(COST_INDEX)
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._path, timeout=10)
+        return sqlite3.connect(self._path, timeout=self._BUSY_TIMEOUT_S)
 
     def write_many(self, events: Sequence[TraceEvent]) -> None:
         rows = [event_to_row(e) for e in events]
         placeholders = ", ".join("?" * 12)
-        with closing(self._connect()) as conn, conn:  # `conn` as context manager = transaction
+        # `conn` as a context manager = one transaction, committed before the lock is let go.
+        with self._writing, closing(self._connect()) as conn, conn:
             conn.executemany(f"INSERT INTO trace_events ({COLUMNS}) VALUES ({placeholders})", rows)
 
     def get(self, request_id: str) -> list[TraceEvent]:
