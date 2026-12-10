@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from evals.metrics import wilson_interval
-from rag.context import build_context
+from rag.context import with_context
 from rag.index import Hit, Index
 
 QUESTIONS = Path("evals/datasets/rag_questions_v1.jsonl")
@@ -38,6 +38,9 @@ TOP_K = 3
 SHOWN = 5
 MAX_TOKENS = 300
 EXIT_OK, EXIT_FAIL, EXIT_REFUSED = 0, 1, 2
+# The answer condition for the gateway's current framing (rag/context.py). The cache also keeps
+# `rag`, the answers with the first framing (everything in one system message).
+CURRENT = "rag2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,8 +161,8 @@ async def make_answers() -> int:
             for condition, messages in (
                 ("plain", [ChatMessage("user", q.question)]),
                 (
-                    "rag",
-                    [ChatMessage("system", build_context(hits)), ChatMessage("user", q.question)]
+                    CURRENT,
+                    with_context([ChatMessage("user", q.question)], hits)
                     if hits
                     else [ChatMessage("user", q.question)],
                 ),
@@ -173,7 +176,7 @@ async def make_answers() -> int:
                     record = {
                         "id": q.id,
                         "condition": condition,
-                        "passages": len(hits) if condition == "rag" else 0,
+                        "passages": len(hits) if condition == CURRENT else 0,
                         "answer": response.content,
                         "model": response.model,
                         "prompt_tokens": response.prompt_tokens,
@@ -257,39 +260,40 @@ def report() -> str:
             "",
             "### Does the small model answer better with the passages? (in-scope, keyword check)",
             "",
-            "| half | n | without passages | with passages | fixed | broken |",
-            "|---|---|---|---|---|---|",
+            "| half | n | without passages | with passages (first framing) | with passages "
+            "| fixed | broken |",
+            "|---|---|---|---|---|---|---|",
         ]
+
+        def correct(q: Question, condition: str) -> bool | None:
+            record = answers.get((q.id, condition))
+            if not record or "answer" not in record:
+                return None
+            return contains_any(record["answer"], q.any_of)
+
         for split in ("dev", "holdout"):
             group = [q for q in questions if q.split == split and q.in_scope]
-            scored = []
-            for q in group:
-                plain, rag = answers.get((q.id, "plain")), answers.get((q.id, "rag"))
-                if plain and rag and "answer" in plain and "answer" in rag:
-                    scored.append(
-                        (
-                            contains_any(plain["answer"], q.any_of),
-                            contains_any(rag["answer"], q.any_of),
-                        )
-                    )
+            scored = [(correct(q, "plain"), correct(q, CURRENT), correct(q, "rag")) for q in group]
+            scored = [s for s in scored if s[0] is not None and s[1] is not None]
             lines.append(
-                f"| {split} | {len(scored)} | {rate([a for a, _ in scored])} "
-                f"| {rate([b for _, b in scored])} "
-                f"| {sum(b and not a for a, b in scored)} | {sum(a and not b for a, b in scored)} |"
+                f"| {split} | {len(scored)} | {rate([a for a, _, _ in scored])} "
+                f"| {rate([old for _, _, old in scored if old is not None])} "
+                f"| {rate([b for _, b, _ in scored])} "
+                f"| {sum(b and not a for a, b, _ in scored)} "
+                f"| {sum(a and not b for a, b, _ in scored)} |"
             )
         by_retrieval: dict[bool, list[bool]] = {True: [], False: []}
         for q in questions:
-            rag = answers.get((q.id, "rag"))
-            if q.in_scope and rag and "answer" in rag:
+            if q.in_scope and correct(q, CURRENT) is not None:
                 found = any(r["has_answer"] for r in retrieval[q.id][:TOP_K])
-                by_retrieval[found].append(contains_any(rag["answer"], q.any_of))
+                by_retrieval[found].append(correct(q, CURRENT))
         lines += [
             "",
             "with passages, by whether the top 3 held a passage with the answer: "
             f"found {rate(by_retrieval[True])}; not found {rate(by_retrieval[False])}",
         ]
         tokens = [
-            r["prompt_tokens"] for (i, c), r in answers.items() if c == "rag" and "answer" in r
+            r["prompt_tokens"] for (i, c), r in answers.items() if c == CURRENT and "answer" in r
         ]
         base = [
             r["prompt_tokens"] for (i, c), r in answers.items() if c == "plain" and "answer" in r

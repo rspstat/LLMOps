@@ -83,9 +83,14 @@ def caches(tmp_path, monkeypatch):
             json.dumps(r)
             for r in [
                 {"id": "i1", "condition": "plain", "answer": "no idea", "prompt_tokens": 10},
-                {"id": "i1", "condition": "rag", "answer": "it is ALPHA", "prompt_tokens": 500},
+                {"id": "i1", "condition": "rag2", "answer": "it is ALPHA", "prompt_tokens": 500},
                 {"id": "i2", "condition": "plain", "answer": "beta?", "prompt_tokens": 10},
-                {"id": "i2", "condition": "rag", "answer": "not in the docs", "prompt_tokens": 400},
+                {
+                    "id": "i2",
+                    "condition": "rag2",
+                    "answer": "not in the docs",
+                    "prompt_tokens": 400,
+                },
             ]
         ),
         encoding="utf-8",

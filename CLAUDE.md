@@ -54,6 +54,8 @@ uv run --group train python -m rag.build --root ../.. --out data/rag/index.sqlit
 uv run --group train python -m evals.rag_eval retrieve
 ALLOW_LIVE_CALLS=1 uv run python -m evals.rag_eval answers   # 소형 모델 70건, 비용 발생
 uv run python -m evals.rag_eval report                       # 캐시만 읽음
+ALLOW_LIVE_CALLS=1 uv run python -m evals.rag_injection run  # 조각에 심은 지시 시험, 비용 발생
+uv run python -m evals.rag_injection report
 # 동시 부하: 게이트웨이를 mock 모델로 띄워 요청을 한꺼번에 보내고 trace를 검사 (외부 호출 없음)
 uv run python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200
 ```

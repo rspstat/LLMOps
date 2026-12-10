@@ -21,7 +21,7 @@ from providers.base import (
     estimate_tokens,
 )
 from providers.registry import ProviderRegistry
-from rag.context import build_context
+from rag.context import with_context
 from rag.index import Hit, Retriever
 from router.base import JudgeRecord, RouteDecision, Router
 
@@ -305,7 +305,7 @@ class Pipeline:
         question = next((m.content for m in reversed(messages) if m.role == "user"), "")
         hits = await self._retrieve(recorder, question)
         if hits:
-            messages = [ChatMessage("system", build_context(hits)), *messages]
+            messages = with_context(messages, hits)
         request = ProviderRequest(
             messages=tuple(messages),
             max_tokens=min(max_tokens or self._max_output_tokens, self._max_output_tokens),

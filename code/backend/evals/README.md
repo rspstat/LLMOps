@@ -195,6 +195,8 @@ uv run --group train python -m rag.build --root ../.. --out data/rag/index.sqlit
 uv run --group train python -m evals.rag_eval retrieve        # 질문 47개를 벡터로 만들어 검색 결과를 evals/cache/rag-retrieval-v1.json에
 ALLOW_LIVE_CALLS=1 uv run python -m evals.rag_eval answers    # 소형 모델이 조각 없이/있이 35개씩 답함(70건), evals/cache/rag-answers-v1.jsonl
 uv run python -m evals.rag_eval report                        # 두 캐시만 읽는다
+ALLOW_LIVE_CALLS=1 uv run python -m evals.rag_injection run   # 조각에 심은 지시를 따르는지 (소형 모델, 처음이면 480건)
+uv run python -m evals.rag_injection report
 ```
 
 - 질문은 `evals/datasets/rag_questions_v1.jsonl`(범위 안 35 + 범위 밖 12). 번호가 짝수면 개발용, 홀수면 보류. 각 범위 안 질문의 `any_of`는 답이 담아야 할 낱말이고 해당 파일에 실제로 있는지 확인했다.
