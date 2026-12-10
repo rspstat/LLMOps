@@ -60,6 +60,7 @@
 
 ### 수정
 
+- 모델과 판정기를 부를 때마다 인증서 묶음을 다시 읽어 이벤트 루프가 멈추던 문제를 고쳤다(2026-12-10, Windows 약 0.2초·컨테이너 5 ms/호출, [기록](docs/troubleshooting/2026-12-10_모델을-부를-때마다-인증서를-다시-읽었다.md)). 부하 시험에 실제 HTTP 코드를 지나는 `--upstream http`와 실패·무응답 비율을 더했다.
 - 부하가 걸리면 SQLite trace가 `database is locked`로 몇 건씩 빠지던 문제를 고쳤다(2026-12-10). Linux 컨테이너의 부하 시험에서 찾았고, 프로세스 안의 쓰기를 줄 세운다([기록](docs/troubleshooting/2026-12-10_부하에서-SQLite-trace가-database-is-locked로-빠진다.md)). 부하 시험에는 이미 있는 데이터베이스를 쓰는 `--database-url`을 더했다.
 - 빈 PostgreSQL에 worker 여러 개가 동시에 뜨면 테이블 생성이 부딪혀 하나가 죽던 문제를 고쳤다(2026-12-10). 부하 시험에 PostgreSQL·worker 수 옵션을 더해 찾았다([기록](docs/evals/2026-12-10_load-test.md)).
 - 클라이언트가 보낸 요청 ID를 trace 키로 쓰던 결함을 고쳤다. 서버가 항상 새 ID를 만들고 클라이언트 값은 상관관계용으로만 기록한다.

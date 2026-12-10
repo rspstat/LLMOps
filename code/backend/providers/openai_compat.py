@@ -12,6 +12,7 @@ from providers.base import (
     StreamDone,
     estimate_tokens,
 )
+from providers.tls import ssl_context
 
 _ERROR_BODY_LIMIT = 200
 
@@ -90,11 +91,14 @@ class OpenAICompatProvider:
             changed = True
         return changed
 
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            timeout=self._timeout_s, transport=self._transport, verify=ssl_context()
+        )
+
     async def _post(self, payload: dict[str, Any], headers: dict[str, str]) -> httpx.Response:
         try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout_s, transport=self._transport
-            ) as client:
+            async with self._client() as client:
                 return await client.post(self._url, json=payload, headers=headers)
         except httpx.HTTPError as exc:
             raise ProviderError(f"{self.name}: request failed ({type(exc).__name__})") from exc
@@ -152,9 +156,7 @@ class OpenAICompatProvider:
         """
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout_s, transport=self._transport
-            ) as client:
+            async with self._client() as client:
                 for attempt in range(self._MAX_ADAPTATIONS + 1):
                     payload = {
                         **self._payload(request),

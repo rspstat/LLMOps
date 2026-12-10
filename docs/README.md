@@ -46,6 +46,7 @@
 - [유해 판정기가 구조 흉내와 긴 글에 풀림](troubleshooting/2026-12-10_유해-판정기가-구조-흉내와-긴-글에-풀린다.md)
 - [빈 PostgreSQL에 worker가 동시에 뜨면 하나가 죽음](troubleshooting/2026-12-10_빈-PostgreSQL에-worker가-동시에-뜨면-하나가-죽는다.md)
 - [부하에서 SQLite trace가 빠짐](troubleshooting/2026-12-10_부하에서-SQLite-trace가-database-is-locked로-빠진다.md)
+- [모델을 부를 때마다 인증서를 다시 읽음](troubleshooting/2026-12-10_모델을-부를-때마다-인증서를-다시-읽었다.md)
 
 ## 코드 옆의 문서
 

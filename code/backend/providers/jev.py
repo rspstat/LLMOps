@@ -4,6 +4,7 @@ import httpx
 
 from providers.base import ProviderError, estimate_tokens
 from providers.decision import ChoiceDecision, ChoiceQuestion, validate_decision
+from providers.tls import ssl_context
 
 _ERROR_BODY_LIMIT = 200
 
@@ -12,7 +13,7 @@ class JevProvider:
     """Adapter for TypeSafe's Jev ("System One") decision API.
 
     The request/response shape follows third-party documentation (LiteLLM, DigitalOcean), not an
-    official reference, and has not been verified against a live key yet: `state` + `questions`
+    official reference, and was verified against a live key on 2026-10-13: `state` + `questions`
     in, `answers.<key>.{choice, probabilities, confidence}` and `usage` out. `url` is the full
     endpoint (e.g. `https://api.typesafe.ai/v1/systemone`); gateways such as DigitalOcean use a
     different host and model name, so both come from settings.
@@ -50,7 +51,7 @@ class JevProvider:
         headers = {"Authorization": f"Bearer {self._api_key}"}
         try:
             async with httpx.AsyncClient(
-                timeout=self._timeout_s, transport=self._transport
+                timeout=self._timeout_s, transport=self._transport, verify=ssl_context()
             ) as client:
                 response = await client.post(self._url, json=payload, headers=headers)
         except httpx.HTTPError as exc:
