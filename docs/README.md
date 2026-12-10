@@ -8,6 +8,8 @@
 | [api-pricing-2026-10.md](api-pricing-2026-10.md) | 소형·상용 모델과 판정기를 고르기 위한 2026년 10월 API 가격 비교와 권장 조합 |
 | [prompts/llm-judge.md](prompts/llm-judge.md) | 대화 모델에게 판정을 묻는 프롬프트의 버전 |
 | [prompts/router-policy.md](prompts/router-policy.md) | 판정 정책 문구의 모든 버전(v1, v2a, v2b), 바꾼 이유, 검증 규칙, 기본 정책 결정 |
+| [prompts/output-safety-policy.md](prompts/output-safety-policy.md) | 유해한 답 판정의 정책 문구 버전과 바꾼 이유 |
+| [prompts/rag-context.md](prompts/rag-context.md) | 문서 조각을 질문에 붙이는 프롬프트 |
 
 ## 평가 보고서 (`evals/`)
 
@@ -23,6 +25,12 @@
 | [2026-11-26_guard-v1.md](evals/2026-11-26_guard-v1.md) | 입력 가드 평가(사전 등록과 결과): 공개 데이터와 자체 데이터, 규칙·분류기 탐지율과 오탐률, 과적합, 채택 |
 | [2026-11-26_llm-judge.md](evals/2026-11-26_llm-judge.md) | 대화 모델 판정기 비교(사전 등록과 결과): 확률이 5개 값에 몰림, AUC 0.708, 90% 목표에서만 규칙상 대체 후보 |
 | [2026-11-26_router-classifier.md](evals/2026-11-26_router-classifier.md) | 라우팅 판정기 비교(사전 등록과 결과): Jev, TF-IDF, DistilBERT, LLM 단독 대비 비용·지연·정확도 |
+| [2026-12-10_external-routers.md](evals/2026-12-10_external-routers.md) | RouteLLM·LiteLLM과 같은 문항으로 직접 비교 |
+| [2026-12-10_live-streaming.md](evals/2026-12-10_live-streaming.md) | 모델이 쓰는 대로 보내는 스트리밍의 첫 글자 지연과 대가 |
+| [2026-12-10_local-small-model.md](evals/2026-12-10_local-small-model.md) | 소형 모델을 이 PC에서 직접 서빙했을 때의 정확도와 지연 |
+| [2026-12-10_output-safety.md](evals/2026-12-10_output-safety.md) | 답이 유해한지 판정하는 출력 가드: 탐지율·오탐률, 우회 시험, 한국어 확인 |
+| [2026-12-10_rag.md](evals/2026-12-10_rag.md) | 문서 검색(RAG): 검색 적중률, 답의 근거, 조각에 심은 지시 |
+| [2026-12-10_load-test.md](evals/2026-12-10_load-test.md) | 동시 부하: Windows와 Linux 컨테이너, SQLite와 PostgreSQL, worker 수 |
 
 ## 트러블슈팅 기록 (`troubleshooting/`)
 
@@ -34,6 +42,10 @@
 - [fallback 가짜 응답이 200으로 나간다](troubleshooting/2026-10-13_fallback-가짜-응답이-200으로-나간다.md)
 - [웹 오류 메시지 글자 깨짐](troubleshooting/2026-11-26_웹-오류-메시지-글자-깨짐.md)
 - [시스템 프롬프트가 인젝션으로 차단](troubleshooting/2026-11-26_시스템-프롬프트가-인젝션으로-차단.md)
+- [대시보드 테스트 간헐 실패](troubleshooting/2026-12-10_대시보드-테스트-간헐-실패.md)
+- [유해 판정기가 구조 흉내와 긴 글에 풀림](troubleshooting/2026-12-10_유해-판정기가-구조-흉내와-긴-글에-풀린다.md)
+- [빈 PostgreSQL에 worker가 동시에 뜨면 하나가 죽음](troubleshooting/2026-12-10_빈-PostgreSQL에-worker가-동시에-뜨면-하나가-죽는다.md)
+- [부하에서 SQLite trace가 빠짐](troubleshooting/2026-12-10_부하에서-SQLite-trace가-database-is-locked로-빠진다.md)
 
 ## 코드 옆의 문서
 

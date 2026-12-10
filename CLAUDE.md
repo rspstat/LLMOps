@@ -65,6 +65,15 @@ uv run python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 
 uv run --group postgres --group postgres-test python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200 --store postgres --workers 4
 ```
 
+Docker(저장소 최상위에서). Docker Desktop이 켜져 있어야 한다.
+
+```bash
+docker build -t llmops-gateway:local .      # 이미지 약 305MB
+docker compose up --build                   # http://localhost:8000 (이 PC에서만), code/backend/.env 필요
+# 컨테이너(Linux)에서 부하 시험. --database-url 은 지워도 되는 빈 DB만
+docker run --rm -v llmops-load-data:/app/code/backend/data llmops-gateway:local python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200 --database-url sqlite:////app/code/backend/data/load.sqlite3
+```
+
 - `--target jev`는 실제 라우팅 질문(easy/hard)을 Jev에 1회 보낸다. 2026-10-13에 실제로 실행해 어댑터가 맞는 것을 확인했다.
 
 ```bash

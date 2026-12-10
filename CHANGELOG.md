@@ -39,7 +39,7 @@
 - **데이터셋**: `routing_v1` 80문항과 동결한 보류 데이터 `routing_v1_holdout` 60문항(영어·한국어).
 - **판정 정책 버전 관리** (2026-10-19): 정책 v1, v2a, v2b를 해시로 고정해 등록하고 `ROUTER_POLICY`와 `collect --policy`로 선택. 검증 결과는 [docs/evals/2026-10-19_policy-v2.md](docs/evals/2026-10-19_policy-v2.md).
 - **웹 화면** (2026-10-13~11-03): React + Vite + TypeScript. 요청이 지나간 단계 애니메이션, 결과 카드, 이력 표, 라이트/다크 모드, 모바일 폭 지원, 상용만 썼을 때 대비 **아낀 금액** 표시.
-- **Docker 실행 파일** (2026-11-03): `Dockerfile`, `compose.yaml`, `.dockerignore`. 작성 환경에 Docker가 없어 이미지 빌드는 직접 실행해 보지 못했다.
+- **Docker 실행 파일** (2026-11-03): `Dockerfile`, `compose.yaml`, `.dockerignore`. 2026-12-10에 처음 빌드·실행해 확인했다. 그때 `compose.yaml`이 포트를 모든 네트워크에 열던 것을 이 PC(`127.0.0.1`)로 좁히고, 라벨 검토표 폴더(`evals/review`)가 이미지에 들어갈 수 있던 것을 막았다.
 - **오픈소스 저장소 문서**: LICENSE(MIT), CONTRIBUTING, SECURITY, CHANGELOG, 문서 색인, 이슈·PR 템플릿.
 - **임계값 추천** (2026-11-25): `python -m evals.run recommend`. 목표 정확도를 주면 정확도의 단측 95% Wilson 하한이 목표 이상인 가장 싼 임계값을 고르고, 보장할 수 없으면 필요한 항목 수를 알려 준다. 고르는 데 쓰지 않은 캐시에서 다시 재서 검증한다. 결과는 [docs/evals/2026-11-25_threshold-recommendation.md](docs/evals/2026-11-25_threshold-recommendation.md).
 - **평가 데이터셋 v2** (2026-11-25): 개발용 600문항 + 동결한 보류 400문항(영어·한국어, 5개 범주). 절반은 직접 작성, 절반은 정답을 코드가 계산하는 생성기(`python -m scripts.routing_v2.build`)이고, 생성 문항은 테스트에서 다른 코드로 다시 풀어 확인한다. 수집 전에 판정 규칙을 고정했다([docs/evals/2026-11-25_dataset-v2.md](docs/evals/2026-11-25_dataset-v2.md)).
@@ -60,6 +60,7 @@
 
 ### 수정
 
+- 부하가 걸리면 SQLite trace가 `database is locked`로 몇 건씩 빠지던 문제를 고쳤다(2026-12-10). Linux 컨테이너의 부하 시험에서 찾았고, 프로세스 안의 쓰기를 줄 세운다([기록](docs/troubleshooting/2026-12-10_부하에서-SQLite-trace가-database-is-locked로-빠진다.md)). 부하 시험에는 이미 있는 데이터베이스를 쓰는 `--database-url`을 더했다.
 - 빈 PostgreSQL에 worker 여러 개가 동시에 뜨면 테이블 생성이 부딪혀 하나가 죽던 문제를 고쳤다(2026-12-10). 부하 시험에 PostgreSQL·worker 수 옵션을 더해 찾았다([기록](docs/evals/2026-12-10_load-test.md)).
 - 클라이언트가 보낸 요청 ID를 trace 키로 쓰던 결함을 고쳤다. 서버가 항상 새 ID를 만들고 클라이언트 값은 상관관계용으로만 기록한다.
 - 프롬프트를 그대로 따라 말하는 응답과 선택지를 나열하는 얼버무림이 정답으로 채점되던 구멍을 닫았다.
