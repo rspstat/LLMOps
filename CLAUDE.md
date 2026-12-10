@@ -72,6 +72,7 @@ Docker(저장소 최상위에서). Docker Desktop이 켜져 있어야 한다.
 ```bash
 docker build -t llmops-gateway:local .      # 이미지 약 305MB
 docker compose up --build                   # http://localhost:8000 (이 PC에서만), code/backend/.env 필요
+docker compose -f compose.yaml -f compose.vllm.yaml up --build   # 소형 모델까지 vLLM으로 직접 서빙(NVIDIA GPU, 이미지 36GB)
 # 컨테이너(Linux)에서 부하 시험. --database-url 은 지워도 되는 빈 DB만
 docker run --rm -v llmops-load-data:/app/code/backend/data llmops-gateway:local python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200 --database-url sqlite:////app/code/backend/data/load.sqlite3
 ```
@@ -89,6 +90,7 @@ uv run python -m evals.compare --dataset <파일> --judge 이름=캐시@τ   # �
 uv run --group train python -m evals.summary [--check]  # 웹 '평가 결과' 탭의 수치 파일 생성/일치 확인 (캐시·분류기 필요, 모델 API 호출 없음)
 uv run python -m evals.run rejudge --dataset <파일> --source <캐시> --name <새 캐시> --dry-run  # 판정만 다시 수집
 uv run --group train python -m scripts.slm_server --model Qwen/Qwen2.5-1.5B-Instruct  # 소형 모델 직접 서빙(로컬 포트 8001, 비용 없음, GPU 사용)
+uv run python -m scripts.serving_bench --model <모델명> [--base-url http://127.0.0.1:8002/v1]  # 이 PC의 모델 서버에 동시 요청(비용 없음)
 uv run python -m evals.run resmall --dataset <파일> --source <캐시> --name <새 캐시> --model <모델명>  # 로컬 서버의 소형 답만 다시 수집(주소가 이 PC가 아니면 거부)
 uv run python -m scripts.label_review.sample                # 사람 검토용 표(evals/review/sheet.csv). 결과는 scripts.label_review.analyze --results <파일>
 uv run python -m scripts.external_routers.compare          # RouteLLM·LiteLLM과 Jev 비교(저장된 점수와 캐시만 읽음). 점수는 별도 환경에서 scripts/external_routers/score.py로 만든다

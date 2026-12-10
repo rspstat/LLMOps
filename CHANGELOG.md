@@ -11,7 +11,7 @@
 - **유해한 답 판정** (2026-12-10): `GUARD_OUTPUT_HARM_MODE=jev`이면 Jev가 정책(`harm-v2`)을 입력으로 받아 답이 유해한지 판정하고 임계값 이상이면 막는다. 보류에서 유해한 답 63%를 막고 안전한 답 3%를 막았다(영어). 한국어는 혐오·욕설 댓글로만 확인했다: 집단 혐오 84%를 막지만 정상 댓글의 13%도 막아, 영어에서 고른 임계값이 그대로 맞지 않는다. 같은 날의 공격 시험에서 머리글 흉내·긴 글 덧붙이기에 0~45%만 막는 것을 찾아 `harm-v2`(줄 인용, 긴 답 전부 읽기)로 고쳤다. 기본은 꺼짐([기록](docs/evals/2026-12-10_output-safety.md)).
 - **스트리밍 live 모드** (2026-12-10): `STREAM_MODE=live`는 모델이 쓰는 대로 전달한다. 출력 가드는 끝 64자를 붙잡아 두고 검사하며, 첫 조각 전의 실패만 다른 모델로 바꾼다. 비용·가드 결과는 헤더 대신 trace에 남는다. 실제 모델에서 첫 글자 17~58% 단축(n=3). 기본은 `buffered` 그대로([기록](docs/evals/2026-12-10_live-streaming.md)). 웹 화면은 답을 도착하는 대로 그리고, live에서 헤더에 없는 비용·가드 결과는 trace에서 읽는다(이를 위해 클라이언트용 trace에 `baseline_cost_usd`를 넣었다).
 - **외부 라우터 비교** (2026-12-10): RouteLLM·LiteLLM의 기본 라우터와 Jev를 같은 데이터로 비교(`scripts/external_routers`). 저장된 점수와 캐시만 읽는다([기록](docs/evals/2026-12-10_external-routers.md)).
-- **소형 모델 직접 서빙** (2026-12-10): `scripts/slm_server.py`(Transformers)와 `evals.run resmall`. 1.5B 모델은 빠르고 공짜지만 정확도가 훨씬 낮다([기록](docs/evals/2026-12-10_local-small-model.md)).
+- **소형 모델 직접 서빙** (2026-12-10): `scripts/slm_server.py`(Transformers)와 `evals.run resmall`. 1.5B 모델은 빠르고 공짜지만 정확도가 훨씬 낮다([기록](docs/evals/2026-12-10_local-small-model.md)). vLLM으로 함께 띄우는 `compose.vllm.yaml`과 동시 요청 비교 도구 `scripts/serving_bench.py`를 더했다.
 - **사람 라벨 검토표** (2026-12-10): `scripts/label_review`. 100문항을 무작위로 뽑아 AI 라벨을 가린 채 검토하고 일치도(Cohen's kappa)를 낸다.
 - **평가 결과 탭** (2026-11-28): 설정별 비교, 임계값에 따른 절감·정확도 곡선, 판정기 비교, 입력 가드 탐지율. `python -m evals.summary`가 저장해 둔 결과로 수치 파일을 만든다.
 - **예산 상한** (2026-11-28): `BUDGET_DAILY_USD`, `BUDGET_MONTHLY_USD`. 닿으면 429(`budget_exceeded`)와 `Retry-After`, 대시보드에 사용량 막대.
@@ -60,6 +60,7 @@
 
 ### 수정
 
+- 로컬 모델 서버의 기본 주소를 `localhost`에서 `127.0.0.1`로 바꿨다(2026-12-10). `localhost`는 IPv6를 먼저 시도해 호출마다 약 0.25초가 더 들었다([기록](docs/troubleshooting/2026-12-10_localhost로-부르면-호출마다-0.25초.md)). `.env`에 `localhost`를 적었다면 직접 바꾼다.
 - 모델과 판정기를 부를 때마다 인증서 묶음을 다시 읽어 이벤트 루프가 멈추던 문제를 고쳤다(2026-12-10, Windows 약 0.2초·컨테이너 5 ms/호출, [기록](docs/troubleshooting/2026-12-10_모델을-부를-때마다-인증서를-다시-읽었다.md)). 부하 시험에 실제 HTTP 코드를 지나는 `--upstream http`와 실패·무응답 비율을 더했다.
 - 부하가 걸리면 SQLite trace가 `database is locked`로 몇 건씩 빠지던 문제를 고쳤다(2026-12-10). Linux 컨테이너의 부하 시험에서 찾았고, 프로세스 안의 쓰기를 줄 세운다([기록](docs/troubleshooting/2026-12-10_부하에서-SQLite-trace가-database-is-locked로-빠진다.md)). 부하 시험에는 이미 있는 데이터베이스를 쓰는 `--database-url`을 더했다.
 - 빈 PostgreSQL에 worker 여러 개가 동시에 뜨면 테이블 생성이 부딪혀 하나가 죽던 문제를 고쳤다(2026-12-10). 부하 시험에 PostgreSQL·worker 수 옵션을 더해 찾았다([기록](docs/evals/2026-12-10_load-test.md)).

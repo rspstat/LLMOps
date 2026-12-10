@@ -39,7 +39,7 @@ OpenAI SDK의 `base_url`만 바꾸면 쓸 수 있는 LLM 중간 서버이다. �
 | **지연 (p50)** | **967 ms** | 판정 시간 포함. 상용만 941 ms |
 | **인젝션 탐지** | 기본 규칙 **23.8%**, 분류기 추가 시 **58.7%** | 공격 252개 |
 | **정상 요청 오탐** | **0 / 320** | 위 두 가드 설정 모두 |
-| **자동 테스트** | 백엔드 **1,385개**, 프런트엔드 **131개** | 외부 호출 없이 실행 |
+| **자동 테스트** | 백엔드 **1,390개**, 프런트엔드 **131개** | 외부 호출 없이 실행 |
 
 > 평가 문항과 공격 문장은 AI가 작성한 합성 데이터이고 사람이 검토하지 않았다. Jev 판정기로 정확도 95%를 목표로 고른 설정은 보류에서 불합격했다. 자세한 조건은 [라우팅 검증](docs/evals/2026-11-25_dataset-v2-holdout-results.md)과 [가드 평가](docs/evals/2026-11-26_guard-v1.md)에 있다.
 
@@ -150,6 +150,8 @@ docker compose up --build
 
 열리는 주소는 `http://localhost:8000`이고 이 PC에서만 접근할 수 있다. 이미지는 약 305MB이고 분류기(`train` 의존성과 가중치)가 없으며 PostgreSQL 드라이버는 있다. 2026-12-10에 Windows의 Docker Desktop(Engine 29.10.1)에서 빌드하고, 위 방법 그대로 띄워 화면·인증·가드·스트리밍·기록·재시작 뒤 기록 보존을 mock 모델로 확인했다(`.env.example`을 복사한 임시 파일 사용).
 
+NVIDIA GPU가 있으면 소형 모델까지 직접 서빙할 수 있다: `docker compose -f compose.yaml -f compose.vllm.yaml up --build`. 소형 경로가 vLLM의 `Qwen2.5-1.5B-Instruct`로 간다(첫 실행에 이미지 약 9GB와 모델 약 3GB를 받고, 이 작은 모델은 호스팅 소형 모델보다 훨씬 못 맞힌다).
+
 </details>
 
 ## API 사용
@@ -223,7 +225,7 @@ docs/              제품 정의, 설계와 결정, 평가 보고서, 트러블�
 - [x] **6. 벤치마크**: LLM 단독 대 하이브리드, Jev 대 [파인튜닝 분류기](docs/evals/2026-11-26_router-classifier.md) 대 [LLM judge](docs/evals/2026-11-26_llm-judge.md). 기본 판정기는 Jev
 - [x] **7. 마무리**: 대시보드 정리, [회고 초안](docs/retrospective.md)
 
-로드맵 밖에서 웹 대시보드, 예산 상한, 평가 결과 화면을 추가했다. 모델이 만드는 대로 보내는 스트리밍은 선택 모드(`STREAM_MODE=live`)로 더했다. 소형 오픈소스 모델 직접 서빙은 Transformers로 해 보았고(vLLM은 시험하지 않음), 문서 검색(RAG)은 벡터 DB 없이 SQLite와 로컬 임베딩으로 최소한만 구현해 이 프로젝트 문서에 대한 질문으로 쟀다([측정](docs/evals/2026-12-10_rag.md)).
+로드맵 밖에서 웹 대시보드, 예산 상한, 평가 결과 화면을 추가했다. 모델이 만드는 대로 보내는 스트리밍은 선택 모드(`STREAM_MODE=live`)로 더했다. 소형 오픈소스 모델 직접 서빙은 Transformers와 vLLM으로 해 보았고([측정](docs/evals/2026-12-10_local-small-model.md)), 문서 검색(RAG)은 벡터 DB 없이 SQLite와 로컬 임베딩으로 최소한만 구현해 이 프로젝트 문서에 대한 질문으로 쟀다([측정](docs/evals/2026-12-10_rag.md)).
 
 ## 문서
 

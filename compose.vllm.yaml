@@ -1,0 +1,59 @@
+# Adds a self-served small model (vLLM) to compose.yaml. Needs an NVIDIA GPU that Docker can use.
+#
+#   docker compose -f compose.yaml -f compose.vllm.yaml up --build
+#
+# The first start downloads the vLLM image (about 9 GB, 36 GB on disk) and the model (about 3 GB).
+# The gateway's small route then goes to this server: no key, no price. Every other setting still
+# comes from code/backend/.env. The model server has no port on this machine, only on the compose
+# network. A 1.5B model answers far less well than the hosted small model:
+# docs/evals/2026-12-10_local-small-model.md
+services:
+  vllm:
+    # vLLM 0.35.0, the build tried on 2026-12-10 (RTX 3060 Ti, 8 GB)
+    image: vllm/vllm-openai@sha256:2bc6605febd23ee04e059289f098f85346c403fb43c674df16279ed1aeb7d9ff
+    command:
+      - Qwen/Qwen2.5-1.5B-Instruct
+      - --revision=989aa7980e4cf806f80c7fef2b1adb7bc71aa306
+      - --dtype=float16
+      - --max-model-len=4096
+      - --gpu-memory-utilization=0.7  # of the whole card; a desktop on the same card uses some
+    environment:
+      VLLM_NO_USAGE_STATS: "1"  # vLLM sends usage statistics unless told not to
+      DO_NOT_TRACK: "1"
+    volumes:
+      - models:/root/.cache/huggingface
+    shm_size: 2gb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15m  # the first start downloads the model
+    restart: unless-stopped
+
+  gateway:
+    environment:
+      SMALL_PROVIDER: slm
+      SLM_BASE_URL: http://vllm:8000/v1
+      SLM_MODEL: Qwen/Qwen2.5-1.5B-Instruct
+      SLM_API_KEY: ""
+      SLM_EXTRA_BODY: "{}"
+      SMALL_PRICE_IN_PER_MTOK: "0"
+      SMALL_PRICE_OUT_PER_MTOK: "0"
+    depends_on:
+      vllm:
+        condition: service_healthy
+
+volumes:
+  models:
