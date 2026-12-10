@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { CHAT_MAX_TOKENS } from "../api";
 import {
   describeFailure,
@@ -39,14 +39,21 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
   const { info } = outcome;
   return (
     <>
-      {info.outputGuard === "block" ? (
+      {info.outputGuard === "block" && !info.live ? (
         <p className="answer muted">(출력 가드가 답을 차단했습니다)</p>
       ) : outcome.content === "" ? (
-        <p className="answer muted">(빈 답변)</p>
+        <p className="answer muted">
+          {outcome.filtered ? "(출력 가드가 답을 차단했습니다)" : "(빈 답변)"}
+        </p>
       ) : (
         <div className="answer rich">
           <Markdown text={outcome.content} />
         </div>
+      )}
+      {info.live && outcome.filtered && outcome.content !== "" && (
+        <p className="truncated">
+          출력 가드가 여기서 답을 끊었습니다. 그 전에 보낸 부분은 이미 도착했습니다.
+        </p>
       )}
       {outcome.truncated && (
         <p className="truncated">답이 길이 제한({CHAT_MAX_TOKENS} 토큰)에서 잘렸습니다.</p>
@@ -89,6 +96,9 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
             <span className="muted">(상용만 썼다면 {formatCost(info.baselineUsd)})</span>
           </Row>
         )}
+        {info.live && outcome.firstTextMs != null && (
+          <Row name="첫 글자">{formatLatency(outcome.firstTextMs)}</Row>
+        )}
         <Row name="지연">{formatLatency(outcome.latencyMs)}</Row>
         <Row name="요청 ID">
           <code>{outcome.requestId ?? "-"}</code>
@@ -106,6 +116,11 @@ function Failure({ outcome }: { outcome: ChatFailure }) {
         {outcome.status === 0 ? "연결 실패" : `HTTP ${outcome.status}`} · {outcome.code}
       </p>
       <p className="error-message">{outcome.message}</p>
+      {outcome.partial && (
+        <div className="answer rich">
+          <Markdown text={outcome.partial} />
+        </div>
+      )}
       {explanation && <p className="error-message muted">{explanation}</p>}
       <dl>
         {outcome.param && (
@@ -127,18 +142,36 @@ interface Props {
   prompt: string | null;
   outcome: ChatSuccess | ChatFailure | null;
   pending: boolean;
+  arriving: { prompt: string; text: string } | null; // the answer being received
 }
 
 /** Model output and error messages are untrusted: answers go through `Markdown` (no HTML, no
  *  images), everything else is plain text. Give this component a new `key` per request so that an
  *  opened trace does not carry over. */
-export default function ResultCard({ apiKey, prompt, outcome, pending }: Props) {
+export default function ResultCard({ apiKey, prompt, outcome, pending, arriving }: Props) {
+  const scroller = useRef<HTMLDivElement>(null);
+  // Follow the newest text, unless the reader has scrolled up to look at something.
+  useEffect(() => {
+    const box = scroller.current;
+    if (box && arriving && box.scrollHeight - box.scrollTop - box.clientHeight < 120) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }, [arriving]);
+
   return (
     <section className="panel result" aria-labelledby="result-title" aria-live="polite" aria-busy={pending}>
       <h2 id="result-title">결과</h2>
       {/* scrolls on wide screens; focusable so that the keyboard can scroll it too */}
-      <div className="result-scroll" tabIndex={0} role="group" aria-labelledby="result-title">
-        {pending ? (
+      <div ref={scroller} className="result-scroll" tabIndex={0} role="group" aria-labelledby="result-title">
+        {pending && arriving ? (
+          <div className="result-body">
+            <p className="prompt-echo">{arriving.prompt}</p>
+            <div className="answer rich">
+              <Markdown text={arriving.text} />
+            </div>
+            <p className="hint">답을 받는 중…</p>
+          </div>
+        ) : pending ? (
           <Skeleton />
         ) : outcome === null || prompt === null ? (
           <p className="hint">질문을 보내면 게이트웨이가 무엇을 했는지 여기에 표시됩니다.</p>

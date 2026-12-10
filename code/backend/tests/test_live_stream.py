@@ -269,6 +269,13 @@ def test_the_trace_of_a_live_stream_is_complete_and_priced(settings, trace_store
     assert "aborted" not in provider.detail and "estimated_usage" not in provider.detail
     assert events["output_guard"].decision == "allow"
 
+    # The headers could not say what it cost, so the client's view of the trace must.
+    request_id = response.headers["X-Request-ID"]
+    shown = client.get(f"/v1/traces/{request_id}", headers=auth_headers).json()["events"]
+    answered = next(e for e in shown if e["stage"] == "provider")
+    assert answered["detail"]["baseline_cost_usd"] == provider.detail["baseline_cost_usd"]
+    assert answered["cost_usd"] == provider.cost_usd
+
 
 def test_a_value_split_over_pieces_is_redacted_in_the_live_answer(
     settings, trace_store, auth_headers

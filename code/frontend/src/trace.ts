@@ -1,6 +1,7 @@
 /** Reading one request's trace (GET /v1/traces/{id}) and putting its stages into words. */
 
-import type { ChatOutcome } from "./types";
+import { parseAction } from "./api";
+import type { ChatOutcome, ChatSuccess } from "./types";
 
 export interface TraceStep {
   seq: number;
@@ -27,7 +28,7 @@ const STAGE_LABEL: Record<string, string> = {
 };
 
 /** Failures that still went through the pipeline; the others are refused before anything is recorded. */
-const TRACED_FAILURES = new Set(["input_blocked", "provider_unavailable"]);
+const TRACED_FAILURES = new Set(["input_blocked", "provider_unavailable", "stream_interrupted"]);
 
 export function hasTrace(outcome: ChatOutcome): boolean {
   return outcome.requestId !== null && (outcome.ok || TRACED_FAILURES.has(outcome.code));
@@ -106,4 +107,43 @@ export async function fetchTrace(
   } catch {
     return { ok: false, message: "기록 응답을 해석하지 못했습니다." };
   }
+}
+
+// The gateway writes a live request's trace just after the stream closes: an early read can miss it.
+const TRACE_ATTEMPTS = 5;
+const TRACE_RETRY_MS = 200;
+
+export interface CompleteOptions {
+  fetchImpl?: typeof fetch;
+  wait?: (ms: number) => Promise<void>;
+}
+
+/** A live answer's headers carry no cost and no output-guard verdict; its trace does. Gives the
+ *  outcome back unchanged when the trace cannot be read (e.g. the trace API is switched off). */
+export async function completeFromTrace(
+  apiKey: string,
+  outcome: ChatSuccess,
+  options: CompleteOptions = {},
+): Promise<ChatSuccess> {
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  if (outcome.requestId === null) return outcome;
+  for (let attempt = 0; attempt < TRACE_ATTEMPTS; attempt++) {
+    if (attempt > 0) await wait(TRACE_RETRY_MS);
+    const result = await fetchTrace(apiKey, outcome.requestId, options.fetchImpl);
+    if (!result.ok) continue;
+    const answered = result.steps.filter((step) => step.stage === "provider").pop();
+    if (!answered) continue;
+    const guard = result.steps.find((step) => step.stage === "output_guard");
+    return {
+      ...outcome,
+      info: {
+        ...outcome.info,
+        traced: true,
+        costUsd: result.steps.reduce((sum, step) => sum + (step.costUsd ?? 0), 0),
+        baselineUsd: num(answered.detail.baseline_cost_usd),
+        outputGuard: parseAction(guard?.decision ?? null),
+      },
+    };
+  }
+  return outcome;
 }

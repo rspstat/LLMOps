@@ -40,6 +40,7 @@ const FAILURES: Record<string, string> = {
   budget_exceeded:
     "설정한 예산 상한에 닿아 모델을 부르지 않고 거절했습니다. 사용량과 풀리는 시각은 대시보드에서 볼 수 있습니다.",
   budget_unavailable: "사용한 금액을 확인하지 못해 요청을 거절했습니다.",
+  stream_interrupted: "답을 보내는 도중에 끊겼습니다. 받은 부분까지만 보여 줍니다.",
 };
 
 /** A plain explanation of a refusal, where the code alone does not say enough. */

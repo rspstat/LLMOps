@@ -11,6 +11,9 @@ export interface RouteInfo {
   baselineUsd: number | null; // the same answer priced on the frontier model alone
   piiMasked: number; // values hidden from the models (0 when none)
   outputGuard: GuardAction | null; // what the output guard did; null when it is switched off
+  // A live stream's headers go out before the answer ends, without cost or the guard's verdict.
+  live?: boolean;
+  traced?: boolean; // those two were then read from the request's trace
 }
 
 interface OutcomeBase {
@@ -27,6 +30,8 @@ export interface ChatSuccess extends OutcomeBase {
   promptTokens: number;
   completionTokens: number;
   info: RouteInfo;
+  firstTextMs?: number | null; // streamed answers: when the first text arrived
+  filtered?: boolean; // streamed answers: the output guard ended it
 }
 
 export interface ChatFailure extends OutcomeBase {
@@ -34,6 +39,7 @@ export interface ChatFailure extends OutcomeBase {
   code: string; // the gateway's `error.code`, or a client-side code such as "network_error"
   message: string;
   param: string | null;
+  partial?: string; // text that had arrived before a streamed answer broke off
 }
 
 export type ChatOutcome = ChatSuccess | ChatFailure;

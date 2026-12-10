@@ -98,6 +98,8 @@ describe("sendChat", () => {
     expect(JSON.parse(calls[0].init.body as string)).toEqual({
       messages: [{ role: "user", content: "capital of France?" }],
       max_tokens: 512,
+      stream: true,
+      stream_options: { include_usage: true },
     });
     expect(outcome).toMatchObject({
       ok: true,
@@ -211,5 +213,115 @@ describe("sendChat", () => {
     const outcome = await sendChat("k", "x", { fetchImpl: impl });
 
     expect(outcome.ok && outcome.info.fallback).toBe(true);
+  });
+});
+
+/** An event-stream response that hands over `pieces` one read at a time. */
+function stream(pieces: Uint8Array[], headers: Record<string, string> = {}, fail = false) {
+  const queue = [...pieces];
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const next = queue.shift();
+      if (next) controller.enqueue(next);
+      else if (fail) controller.error(new TypeError("connection lost"));
+      else controller.close();
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream; charset=utf-8", ...headers },
+  });
+}
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const data = (value: unknown) => `data: ${JSON.stringify(value)}\n\n`;
+const delta = (content: string, finish: string | null = null) =>
+  data({ model: "m1", choices: [{ index: 0, delta: { content }, finish_reason: finish }] });
+const END = delta("", "stop") + data({ model: "m1", choices: [], usage: { prompt_tokens: 7, completion_tokens: 3 } });
+const DONE = "data: [DONE]\n\n";
+
+describe("sendChat with a stream", () => {
+  it("shows the text as it arrives and returns the whole answer", async () => {
+    const seen: string[] = [];
+    const { impl } = fakeFetch(
+      stream([bytes(delta("파리")), bytes(delta("입니다") + END), bytes(DONE)], {
+        ...OK_HEADERS,
+        "X-LLMOps-Stream": "live",
+      }),
+    );
+
+    const outcome = await sendChat("k", "x", {
+      fetchImpl: impl,
+      now: ticker(100, 140, 900),
+      onText: (text) => seen.push(text),
+    });
+
+    expect(seen).toEqual(["파리", "파리입니다"]);
+    expect(outcome).toMatchObject({
+      ok: true,
+      content: "파리입니다",
+      model: "m1",
+      promptTokens: 7,
+      completionTokens: 3,
+      truncated: false,
+      firstTextMs: 40,
+      latencyMs: 800,
+      requestId: "abc123",
+      info: { route: "small", live: true },
+    });
+  });
+
+  it("puts together events and characters cut anywhere", async () => {
+    const whole = bytes(delta("가나다라 😀") + END + DONE);
+    const cut = Array.from({ length: whole.length }, (_, i) => whole.slice(i, i + 1));
+    const { impl } = fakeFetch(stream(cut));
+
+    const outcome = await sendChat("k", "x", { fetchImpl: impl });
+
+    expect(outcome).toMatchObject({ ok: true, content: "가나다라 😀", promptTokens: 7 });
+  });
+
+  it("is not marked live when the gateway checked the whole answer first", async () => {
+    const { impl } = fakeFetch(stream([bytes(delta("a") + END + DONE)], OK_HEADERS));
+
+    const outcome = await sendChat("k", "x", { fetchImpl: impl });
+
+    expect(outcome.ok && outcome.info.live).toBeUndefined();
+    expect(outcome.ok && outcome.info.costUsd).toBe(0.0000208);
+  });
+
+  it("says that the output guard ended an answer", async () => {
+    const { impl } = fakeFetch(stream([bytes(delta("앞부분") + delta("", "content_filter") + DONE)]));
+
+    const outcome = await sendChat("k", "x", { fetchImpl: impl });
+
+    expect(outcome).toMatchObject({ ok: true, content: "앞부분", filtered: true });
+  });
+
+  it("keeps what had arrived when the gateway reports the model broke off", async () => {
+    const broke = data({ error: { message: "The model's answer was cut off", code: "stream_interrupted" } });
+    const { impl } = fakeFetch(stream([bytes(delta("절반") + broke + DONE)]));
+
+    const outcome = await sendChat("k", "x", { fetchImpl: impl });
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      code: "stream_interrupted",
+      message: "The model's answer was cut off",
+      partial: "절반",
+    });
+  });
+
+  it.each([true, false])("does not call an unfinished answer complete (error: %s)", async (fail) => {
+    const { impl } = fakeFetch(stream([bytes(delta("절반"))], {}, fail));
+
+    const outcome = await sendChat("k", "x", { fetchImpl: impl });
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      code: "stream_interrupted",
+      message: "답이 끝나기 전에 연결이 끊겼습니다.",
+      partial: "절반",
+    });
   });
 });

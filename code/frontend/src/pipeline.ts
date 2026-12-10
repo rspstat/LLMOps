@@ -92,7 +92,11 @@ export function describePipeline(outcome: ChatOutcome | null, pending: boolean):
         guard: info.piiMasked > 0 ? `${info.piiMasked}개 가림` : "통과",
         router: info.route ? ROUTE_LABEL[info.route] : "-",
         model: outcome.model,
-        output: info.outputGuard ? OUTPUT_CAPTION[info.outputGuard] : "꺼짐",
+        output: info.outputGuard
+          ? OUTPUT_CAPTION[info.outputGuard]
+          : info.live && !info.traced
+            ? "확인 못 함"
+            : "꺼짐",
         response: `${outcome.latencyMs} ms`,
       },
       { detour: info.fallback },
@@ -110,6 +114,12 @@ export function describePipeline(outcome: ChatOutcome | null, pending: boolean):
     return build(
       { guard: "ok", router: "ok", model: "error", output: "skipped", response: "skipped" },
       { guard: "통과", router: "-", model: "모두 실패", output: "-", response: "-" },
+    );
+  }
+  if (outcome.code === "stream_interrupted") {
+    return build(
+      { guard: "ok", router: "ok", model: "error", output: "skipped", response: "warn" },
+      { guard: "통과", router: "-", model: "답이 끊김", output: "-", response: "일부만" },
     );
   }
   const reachedGateway = outcome.status !== 0;

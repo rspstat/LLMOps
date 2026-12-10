@@ -27,6 +27,8 @@ _DETAIL_FIELDS = frozenset(
         "probabilities",
         "rule_hint",
         "passages",
+        # Also a response header, except on a live stream, whose headers are sent too early.
+        "baseline_cost_usd",
     }
 )
 

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { sendChat } from "./api";
+import { completeFromTrace } from "./trace";
 import Dashboard from "./components/Dashboard";
 import Evaluations from "./components/Evaluations";
 import HistoryTable from "./components/HistoryTable";
@@ -32,6 +33,7 @@ export default function App() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const [arriving, setArriving] = useState<{ prompt: string; text: string } | null>(null);
   const nextId = useRef(1);
 
   const summary = useMemo(() => summarize(history), [history]);
@@ -39,10 +41,14 @@ export default function App() {
 
   async function submit(prompt: string, key: string) {
     setPending(true);
-    const outcome = await sendChat(key, prompt);
+    let outcome = await sendChat(key, prompt, {
+      onText: (text) => setArriving({ prompt, text }),
+    });
+    if (outcome.ok && outcome.info.live) outcome = await completeFromTrace(key, outcome);
     const id = nextId.current++;
     setHistory((entries) => [...entries, { id, prompt, outcome }]);
     setSelectedId(id);
+    setArriving(null);
     setPending(false);
   }
 
@@ -106,6 +112,7 @@ export default function App() {
                   prompt={selected?.prompt ?? null}
                   outcome={selected?.outcome ?? null}
                   pending={pending}
+                  arriving={arriving}
                 />
               </div>
             </div>

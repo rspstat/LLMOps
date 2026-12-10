@@ -140,6 +140,23 @@ describe("describePipeline", () => {
     expect(view.notice).toContain(code);
   });
 
+  it("does not call the output guard off when a live answer's verdict is unknown", () => {
+    const caption = (info: Partial<ChatSuccess["info"]>) =>
+      describePipeline(answered({ outputGuard: null, ...info }), false).nodes[3].caption;
+
+    expect(caption({ live: true })).toBe("확인 못 함");
+    expect(caption({ live: true, traced: true })).toBe("꺼짐");
+    expect(caption({})).toBe("꺼짐");
+  });
+
+  it("marks the model when a streamed answer broke off", () => {
+    const view = describePipeline(failed(200, "stream_interrupted"), false);
+
+    expect(statuses(view)).toEqual(["ok", "ok", "error", "skipped", "warn"]);
+    expect(view.nodes[2].caption).toBe("답이 끊김");
+    expect(describeFailure("stream_interrupted")).toBeTruthy();
+  });
+
   it("reports a lost connection differently from a refusal", () => {
     const view = describePipeline(failed(0, "network_error"), false);
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { describeStep, fetchTrace, hasTrace, parseStep, stageLabel, type TraceStep } from "./trace";
+import {
+  completeFromTrace,
+  describeStep,
+  fetchTrace,
+  hasTrace,
+  parseStep,
+  stageLabel,
+  type TraceStep,
+} from "./trace";
 import type { ChatFailure, ChatSuccess } from "./types";
 
 const EVENT = {
@@ -127,5 +135,58 @@ describe("fetchTrace", () => {
       ok: false,
       message: "게이트웨이에 연결하지 못했습니다.",
     });
+  });
+});
+
+describe("completeFromTrace", () => {
+  const live = {
+    ok: true,
+    requestId: "r1",
+    info: { live: true, costUsd: null, baselineUsd: null, outputGuard: null },
+  } as unknown as ChatSuccess;
+  const events = [
+    { seq: 0, stage: "judge", decision: "easy", cost_usd: 0.00001, detail: {} },
+    { seq: 1, stage: "provider", decision: "ok", cost_usd: 0.00002, detail: { baseline_cost_usd: 0.0001 } },
+    { seq: 2, stage: "output_guard", decision: "mask", cost_usd: null, detail: {} },
+  ];
+
+  /** Answers with each response in turn; the last one is repeated. */
+  function inTurn(...responses: (() => Response)[]) {
+    let calls = 0;
+    const waits: number[] = [];
+    const impl = (async () => responses[Math.min(calls++, responses.length - 1)]()) as typeof fetch;
+    const options = { fetchImpl: impl, wait: async (ms: number) => void waits.push(ms) };
+    return { options, calls: () => calls, waits };
+  }
+  const found = () => new Response(JSON.stringify({ events }), { status: 200 });
+  const missing = () => new Response("{}", { status: 404 });
+
+  it("fills in cost, baseline and the guard's verdict", async () => {
+    const trace = inTurn(found);
+
+    const outcome = await completeFromTrace("k", live, trace.options);
+
+    expect(outcome.info).toMatchObject({ traced: true, baselineUsd: 0.0001, outputGuard: "mask" });
+    expect(outcome.info.costUsd).toBeCloseTo(0.00003);
+    expect(trace.calls()).toBe(1);
+  });
+
+  it("tries again while the trace is not written yet", async () => {
+    const trace = inTurn(missing, missing, found);
+
+    const outcome = await completeFromTrace("k", live, trace.options);
+
+    expect(outcome.info.traced).toBe(true);
+    expect(trace.calls()).toBe(3);
+    expect(trace.waits).toEqual([200, 200]);
+  });
+
+  it("leaves the unknown unknown when the trace cannot be read", async () => {
+    const trace = inTurn(missing);
+
+    const outcome = await completeFromTrace("k", live, trace.options);
+
+    expect(outcome).toBe(live);
+    expect(trace.calls()).toBe(5);
   });
 });
