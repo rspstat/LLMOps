@@ -126,3 +126,8 @@ def test_router_mode_and_threshold_are_validated():
 def test_keywords_can_be_overridden_from_environment(monkeypatch):
     monkeypatch.setenv("ROUTER_FRONTIER_KEYWORDS", '["sql","regex"]')
     assert Settings(_env_file=None).router_frontier_keywords == ("sql", "regex")
+
+
+def test_the_default_address_of_a_local_model_is_not_the_name_localhost():
+    # `localhost` is tried as ::1 first: a server listening on IPv4 then costs 250 ms every call.
+    assert Settings(_env_file=None).slm_base_url.startswith("http://127.0.0.1:")

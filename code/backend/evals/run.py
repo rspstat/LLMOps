@@ -586,7 +586,7 @@ def main(
     named(resmall_p)
     resmall_p.add_argument("--source", required=True, help="cache to take frontier + judge from")
     resmall_p.add_argument("--model", required=True, help="model name the local server expects")
-    resmall_p.add_argument("--base-url", default="http://localhost:8001/v1")
+    resmall_p.add_argument("--base-url", default="http://127.0.0.1:8001/v1")
     resmall_p.add_argument("--timeout", type=float, default=120.0, help="seconds per request")
     resmall_p.add_argument("--limit", type=int, help="use a deterministic sample of N items")
     resmall_p.add_argument("--dry-run", action="store_true", help="print the plan, call nothing")

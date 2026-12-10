@@ -2,7 +2,7 @@
 
     uv run --group train python -m scripts.slm_server --model Qwen/Qwen2.5-1.5B-Instruct
 
-then point the gateway at it (`SMALL_PROVIDER=slm`, `SLM_BASE_URL=http://localhost:8001/v1`,
+then point the gateway at it (`SMALL_PROVIDER=slm`, `SLM_BASE_URL=http://127.0.0.1:8001/v1`,
 `SLM_MODEL=Qwen/Qwen2.5-1.5B-Instruct`, no key and no price: it is free and stays on this machine).
 Or measure it against the hosted small model with `python -m evals.run resmall`.
 

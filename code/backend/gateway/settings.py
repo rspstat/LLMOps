@@ -136,7 +136,8 @@ class Settings(BaseSettings):
     small_provider: Literal["mock", "slm"] = "mock"
     frontier_provider: Literal["mock", "openai"] = "mock"
     provider_timeout_s: float = 30.0
-    slm_base_url: str = "http://localhost:8001/v1"
+    # The address, not `localhost`: that tries ::1 first, 250 ms a call when the server is IPv4.
+    slm_base_url: str = "http://127.0.0.1:8001/v1"
     slm_model: str = ""
     # Empty for a self-hosted server (vLLM, Ollama). Set it when the small model is a hosted API.
     slm_api_key: SecretStr = SecretStr("")
