@@ -61,6 +61,8 @@ ALLOW_LIVE_CALLS=1 uv run python -m evals.rag_injection run  # 조각에 심은 
 uv run python -m evals.rag_injection report
 # 동시 부하: 게이트웨이를 mock 모델로 띄워 요청을 한꺼번에 보내고 trace를 검사 (외부 호출 없음)
 uv run python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200
+# 같은 부하를 PostgreSQL(임시 서버)과 worker 여러 개로. Windows의 --workers 는 불안정하다(게이트웨이 없이도 재현)
+uv run --group postgres --group postgres-test python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200 --store postgres --workers 4
 ```
 
 - `--target jev`는 실제 라우팅 질문(easy/hard)을 Jev에 1회 보낸다. 2026-10-13에 실제로 실행해 어댑터가 맞는 것을 확인했다.

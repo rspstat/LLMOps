@@ -1,27 +1,34 @@
 """Concurrent requests against a real gateway process with stand-in models. No external calls.
 
     uv run python -m scripts.load_test --requests 2000 --concurrency 50 --delay-ms 100
+    # PostgreSQL and several worker processes (needs `--group postgres --group postgres-test`)
+    uv run --group postgres --group postgres-test python -m scripts.load_test \
+        --store postgres --workers 4 --requests 3000 --concurrency 200 --delay-ms 200
 
-The gateway runs as its own uvicorn process (one worker, SQLite traces in a temporary folder)
-with settings built here and `.env` ignored, so nothing can reach a billed API. The models are
-mocks that wait `--delay-ms` before answering. The load is a fixed mix: plain requests, requests
-with personal data, injection attempts (expected 400) and streamed requests. Afterwards the
-trace database is checked: every request must have left its events.
+The gateway runs as its own uvicorn process (traces in a temporary SQLite file, or in a
+throw-away PostgreSQL server) with settings built here and `.env` ignored, so nothing can reach
+a billed API. The models are mocks that wait `--delay-ms` before answering. The load is a fixed
+mix: plain requests, requests with personal data, injection attempts (expected 400) and streamed
+requests. Afterwards the trace database is checked: every request must have left its events.
 
-What it can say: whether this one process loses or corrupts requests under concurrency, and how
-much time the gateway itself adds. It says nothing about several workers, PostgreSQL, a network,
-or real model latency.
+What it can say: whether the gateway on this one machine loses or corrupts requests under
+concurrency, and how much time it adds. It says nothing about a network, a database server on
+another machine, or real model latency.
 """
 
 import argparse
 import asyncio
 import json
+import os
 import socket
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -39,13 +46,37 @@ BODIES = {
 }
 
 
-def serve(port: int, database: str, delay_ms: int, stream_mode: str) -> None:
-    import uvicorn
+WORKER_HEADER = "x-load-test-worker"
+ENV_PREFIX = "LOAD_TEST_"  # how the settings reach worker processes
 
+
+class TagWorker:
+    """Says which process answered, to see whether the workers share the load."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        async def tagged(message) -> None:
+            if message["type"] == "http.response.start":
+                headers = [*message.get("headers", ())]
+                headers.append((WORKER_HEADER.encode(), str(os.getpid()).encode()))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, tagged if scope["type"] == "http" else send)
+
+
+def app_from_env() -> TagWorker:
+    """Built once in every worker process."""
     from gateway.app import create_app
     from gateway.settings import Settings
     from providers.mock import MockProvider
     from providers.registry import ProviderRegistry
+
+    database_url = os.environ[f"{ENV_PREFIX}DATABASE_URL"]
+    delay_ms = int(os.environ[f"{ENV_PREFIX}DELAY_MS"])
+    stream_mode = os.environ[f"{ENV_PREFIX}STREAM_MODE"]
 
     class SlowMock(MockProvider):
         async def complete(self, request):
@@ -60,7 +91,7 @@ def serve(port: int, database: str, delay_ms: int, stream_mode: str) -> None:
     settings = Settings(
         _env_file=None,
         gateway_api_key=KEY,
-        database_url=f"sqlite:///{database}",
+        database_url=database_url,
         small_provider="mock",
         frontier_provider="mock",
         judge_provider="mock",
@@ -71,8 +102,20 @@ def serve(port: int, database: str, delay_ms: int, stream_mode: str) -> None:
     providers = ProviderRegistry(
         routes={"small": SlowMock("mock-small"), "frontier": SlowMock("mock-frontier")}
     )
-    app = create_app(settings, providers=providers)
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    return TagWorker(create_app(settings, providers=providers))
+
+
+def serve(port: int, workers: int) -> None:
+    import uvicorn
+
+    uvicorn.run(
+        "scripts.load_test:app_from_env",
+        factory=True,
+        workers=workers,
+        host="127.0.0.1",
+        port=port,
+        log_level="warning",
+    )
 
 
 def free_port() -> int:
@@ -111,13 +154,35 @@ async def one(client: httpx.AsyncClient, kind: str) -> dict:
         "problem": None if ok else f"status {response.status_code}",
         "ms": elapsed,
         "request_id": response.headers.get("x-request-id"),
+        "worker": response.headers.get(WORKER_HEADER),
     }
 
 
 CONNECTIONS_PER_CLIENT = 20  # one big httpx pool slows itself down and would be what we measure
 
 
-async def load(port: int, requests: int, concurrency: int) -> tuple[list[dict], dict]:
+async def wait_for_workers(port: int, workers: int, seconds: float = 30) -> int:
+    """Until `workers` different processes have answered (or time is up); how many did.
+
+    Asked over new connections, so that the processes have a chance to take one each. On Windows
+    uvicorn sometimes loses a worker while several start and then replaces it, so waiting for all
+    of them keeps that start-up out of what is measured.
+    """
+    seen: set[str] = set()
+    deadline = time.monotonic() + seconds
+    while len(seen) < workers and time.monotonic() < deadline:
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                response = await client.get(f"http://127.0.0.1:{port}/healthz")
+            seen.add(response.headers.get(WORKER_HEADER, ""))
+        except httpx.TransportError:
+            await asyncio.sleep(0.1)
+    return len(seen)
+
+
+async def load(
+    port: int, requests: int, concurrency: int, workers: int = 1
+) -> tuple[list[dict], dict]:
     clients = [
         httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{port}",
@@ -129,6 +194,8 @@ async def load(port: int, requests: int, concurrency: int) -> tuple[list[dict], 
     ]
     try:
         await wait_until_up(clients[0])
+        if workers > 1:
+            await wait_for_workers(port, workers)
         semaphores = [asyncio.Semaphore(concurrency // len(clients) or 1) for _ in clients]
 
         async def timed(count: int, call) -> tuple[list, float]:
@@ -141,8 +208,14 @@ async def load(port: int, requests: int, concurrency: int) -> tuple[list[dict], 
             done = await asyncio.gather(*(limited(i) for i in range(count)))
             return done, time.perf_counter() - start
 
+        async def healthz(client: httpx.AsyncClient, _) -> bool:
+            try:
+                return (await client.get("/healthz")).status_code == 200
+            except httpx.HTTPError:
+                return False
+
         # How fast can this client and web server go with no gateway work at all?
-        _, health_seconds = await timed(requests, lambda c, _: c.get("/healthz"))
+        healthy, health_seconds = await timed(requests, healthz)
         results, seconds = await timed(requests, lambda c, i: one(c, MIX[i % len(MIX)]))
         dashboard = (await clients[0].get("/v1/dashboard")).json()
     finally:
@@ -151,16 +224,21 @@ async def load(port: int, requests: int, concurrency: int) -> tuple[list[dict], 
     return results, {
         "seconds": seconds,
         "healthz_per_second": requests / health_seconds,
+        "healthz_failed": healthy.count(False),
         "dashboard": dashboard,
     }
 
 
-def read_traces(database: Path) -> dict[str, list[tuple[int, str, str]]]:
-    db = sqlite3.connect(database)
+def read_traces(database_url: str) -> dict[str, list[tuple[int, str, str]]]:
+    query = "SELECT request_id, seq, stage, created_at FROM trace_events ORDER BY seq"
+    if database_url.startswith("sqlite:///"):
+        db = sqlite3.connect(database_url.removeprefix("sqlite:///"))
+    else:
+        import psycopg
+
+        db = psycopg.connect(database_url)
     try:
-        rows = db.execute(
-            "SELECT request_id, seq, stage, created_at FROM trace_events ORDER BY seq"
-        ).fetchall()
+        rows = db.execute(query).fetchall()
     finally:
         db.close()
     stages: dict[str, list[tuple[int, str, str]]] = {}
@@ -197,42 +275,79 @@ def check_traces(stages: dict, results: list[dict]) -> list[str]:
     return problems
 
 
-def run(requests: int, concurrency: int, delay_ms: int, stream_mode: str) -> int:
+def show_log(log: Path, lines: int = 60) -> None:
+    """The end of the server's output: the temporary folder it is in will be removed."""
+    tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:]
+    print("--- server log ---", *tail, sep="\n", file=sys.stderr)
+
+
+def stop(server: subprocess.Popen) -> None:
+    """Ends the server together with its worker processes."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(server.pid)], capture_output=True)
+    else:
+        server.terminate()
+    server.wait(timeout=20)
+
+
+@contextmanager
+def trace_database(store: str, folder: Path) -> Iterator[str]:
+    if store == "sqlite":
+        yield f"sqlite:///{(folder / 'traces.sqlite3').as_posix()}"
+        return
+    import pixeltable_pgserver as pgserver
+
+    server = pgserver.get_server(folder / "postgres")
+    try:
+        yield server.get_uri()
+    finally:
+        server.cleanup()
+
+
+def run(
+    requests: int,
+    concurrency: int,
+    delay_ms: int,
+    stream_mode: str,
+    store: str = "sqlite",
+    workers: int = 1,
+) -> int:
     port = free_port()
-    with tempfile.TemporaryDirectory(prefix="llmops-load-") as folder:
-        database = Path(folder) / "traces.sqlite3"
+    with (
+        tempfile.TemporaryDirectory(prefix="llmops-load-", ignore_cleanup_errors=True) as folder,
+        trace_database(store, Path(folder)) as database_url,
+    ):
         log = Path(folder) / "server.log"
+        environment = os.environ | {
+            f"{ENV_PREFIX}DATABASE_URL": database_url,
+            f"{ENV_PREFIX}DELAY_MS": str(delay_ms),
+            f"{ENV_PREFIX}STREAM_MODE": stream_mode,
+        }
         with open(log, "w", encoding="utf-8") as out:
+            command = [sys.executable, "-m", "scripts.load_test"]
             server = subprocess.Popen(
-                [
-                    sys.executable,
-                    "-m",
-                    "scripts.load_test",
-                    "--serve",
-                    str(port),
-                    "--database",
-                    database.as_posix(),
-                    "--delay-ms",
-                    str(delay_ms),
-                    "--stream-mode",
-                    stream_mode,
-                ],
+                [*command, "--serve", str(port), "--workers", str(workers)],
                 stdout=out,
                 stderr=subprocess.STDOUT,
+                env=environment,
             )
             try:
-                results, measured = asyncio.run(load(port, requests, concurrency))
+                results, measured = asyncio.run(load(port, requests, concurrency, workers))
+            except BaseException:
+                show_log(log)
+                raise
             finally:
-                server.terminate()
-                server.wait(timeout=20)
-        stages = read_traces(database)
+                stop(server)
+        stages = read_traces(database_url)
         problems = check_traces(stages, results)
         inside = inside_gateway_ms(stages, results)
+        output = log.read_text(encoding="utf-8", errors="replace")
+        died = output.count("Process SpawnProcess")  # workers that died and were replaced
         server_errors = [
-            line
-            for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
-            if "Traceback" in line or "Error" in line
+            line for line in output.splitlines() if "Traceback" in line or "Error" in line
         ]
+        if server_errors:
+            show_log(log)
 
     failed = [r for r in results if not r["ok"]]
     times = [r["ms"] for r in results if r["ok"] and r["kind"] != "injection"]
@@ -242,9 +357,17 @@ def run(requests: int, concurrency: int, delay_ms: int, stream_mode: str) -> int
         "concurrency": concurrency,
         "model_delay_ms": delay_ms,
         "stream_mode": stream_mode,
+        "store": store,
+        "workers": workers,
+        "workers_died": died,
+        # requests answered by each worker process, busiest first
+        "answered_per_worker": sorted(
+            Counter(r["worker"] for r in results if r.get("worker")).values(), reverse=True
+        ),
         "seconds": round(seconds, 1),
         "requests_per_second": round(requests / seconds, 1),
         "healthz_per_second": round(measured["healthz_per_second"], 1),
+        "healthz_failed": measured["healthz_failed"],
         "failed": len(failed),
         "failure_kinds": sorted({f"{r['kind']}: {r['problem']}" for r in failed}),
         "latency_ms_answered": {
@@ -272,13 +395,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concurrency", type=int, default=50)
     parser.add_argument("--delay-ms", type=int, default=100)
     parser.add_argument("--stream-mode", choices=["buffered", "live"], default="buffered")
+    parser.add_argument("--store", choices=["sqlite", "postgres"], default="sqlite")
+    parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--serve", type=int, help=argparse.SUPPRESS)
-    parser.add_argument("--database", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.serve:
-        serve(args.serve, args.database, args.delay_ms, args.stream_mode)
+        serve(args.serve, args.workers)
         return 0
-    return run(args.requests, args.concurrency, args.delay_ms, args.stream_mode)
+    return run(
+        args.requests,
+        args.concurrency,
+        args.delay_ms,
+        args.stream_mode,
+        args.store,
+        args.workers,
+    )
 
 
 if __name__ == "__main__":

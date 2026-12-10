@@ -19,6 +19,8 @@ from gateway.trace import (
 )
 
 _INSTALL_HINT = "a postgresql:// DATABASE_URL needs the driver: `uv sync --group postgres`"
+# Any number of its own: an advisory lock is only a number the gateway's processes agree on.
+_SCHEMA_LOCK = 0x4C4C4D4F7073  # the bytes of "LLMOps"
 
 
 class PostgresTraceStore:
@@ -36,6 +38,9 @@ class PostgresTraceStore:
         self._psycopg = psycopg
         self._url = url
         with self._connect() as conn:
+            # Several workers can start against an empty database at once, and PostgreSQL's
+            # `CREATE ... IF NOT EXISTS` fails when run side by side. Held until the commit.
+            conn.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK,))
             conn.execute(SCHEMA)
             conn.execute(FIRST_EVENT_INDEX)
             conn.execute(COST_INDEX)

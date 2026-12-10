@@ -3,6 +3,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta, timezone
+from threading import Barrier
 
 import pytest
 from fastapi.testclient import TestClient
@@ -304,3 +305,29 @@ def test_the_gateway_runs_on_postgres(postgres_url):
         "provider",
         "output_guard",
     ]
+
+
+def start_at_once(url: str, starters: int = 8) -> None:
+    barrier = Barrier(starters)
+
+    def start(_):
+        barrier.wait()
+        create_trace_store(url)
+
+    with ThreadPoolExecutor(starters) as pool:
+        list(pool.map(start, range(starters)))  # raises what a starter raised
+
+
+def test_several_workers_can_start_against_an_empty_postgres_at_once(postgres_url):
+    """`CREATE TABLE IF NOT EXISTS` run side by side fails in PostgreSQL without a lock."""
+    import psycopg
+
+    for _ in range(5):
+        with psycopg.connect(postgres_url) as conn:
+            conn.execute("DROP TABLE IF EXISTS trace_events")
+        start_at_once(postgres_url)
+
+
+def test_several_workers_can_start_against_a_new_sqlite_file_at_once(tmp_path):
+    for attempt in range(5):
+        start_at_once(f"sqlite:///{(tmp_path / f'{attempt}.sqlite3').as_posix()}")
