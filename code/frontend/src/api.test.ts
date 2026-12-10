@@ -213,6 +213,11 @@ describe("sendChat", () => {
     const outcome = await sendChat("k", "x", { fetchImpl: impl });
 
     expect(outcome.ok && outcome.info.fallback).toBe(true);
+    // Shown to the reader as sent: the gateway's own headers and nothing else.
+    const shown = outcome.ok ? (outcome.headers ?? []) : [];
+    expect(shown).toContainEqual(["x-llmops-fallback", "true"]);
+    expect(shown).toContainEqual(["x-request-id", "abc123"]);
+    expect(shown.map(([name]) => name)).not.toContain("content-type");
   });
 });
 

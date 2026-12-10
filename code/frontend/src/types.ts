@@ -30,6 +30,7 @@ export interface ChatSuccess extends OutcomeBase {
   promptTokens: number;
   completionTokens: number;
   info: RouteInfo;
+  headers?: [string, string][]; // the gateway's own response headers, for showing them as sent
   firstTextMs?: number | null; // streamed answers: when the first text arrived
   filtered?: boolean; // streamed answers: the output guard ended it
 }

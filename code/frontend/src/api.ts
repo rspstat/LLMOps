@@ -37,6 +37,11 @@ export function parseRouteInfo(headers: Headers): RouteInfo {
   };
 }
 
+/** The headers the gateway adds itself, as received (`Headers` lower-cases the names). */
+function gatewayHeaders(headers: Headers): [string, string][] {
+  return [...headers].filter(([name]) => name.startsWith("x-llmops-") || name === "x-request-id");
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -146,6 +151,7 @@ async function readStream(
     promptTokens,
     completionTokens,
     info: parseRouteInfo(response.headers),
+    headers: gatewayHeaders(response.headers),
     firstTextMs,
     ...(finish === "content_filter" ? { filtered: true } : {}),
   };
@@ -228,5 +234,6 @@ export async function sendChat(
     promptTokens: typeof usage?.prompt_tokens === "number" ? usage.prompt_tokens : 0,
     completionTokens: typeof usage?.completion_tokens === "number" ? usage.completion_tokens : 0,
     info: parseRouteInfo(response.headers),
+    headers: gatewayHeaders(response.headers),
   };
 }

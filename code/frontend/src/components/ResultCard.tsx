@@ -35,6 +35,35 @@ function Skeleton() {
   );
 }
 
+/** What a client of the API would read: the gateway's headers, folded away until asked for. */
+function ResponseHeaders({ headers }: { headers: [string, string][] }) {
+  return (
+    <details className="response-headers">
+      <summary>응답 헤더 보기</summary>
+      <div className="table-wrap">
+        <table className="plain">
+          <caption className="sr-only">게이트웨이가 이 답에 붙여 보낸 헤더</caption>
+          <tbody>
+            {headers.map(([name, value]) => (
+              <tr
+                key={name}
+                className={name === "x-llmops-fallback" && value === "true" ? "warn" : undefined}
+              >
+                <th scope="row">
+                  <code>{name}</code>
+                </th>
+                <td>
+                  <code>{value}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
 function Success({ outcome }: { outcome: ChatSuccess }) {
   const { info } = outcome;
   return (
@@ -104,6 +133,9 @@ function Success({ outcome }: { outcome: ChatSuccess }) {
           <code>{outcome.requestId ?? "-"}</code>
         </Row>
       </dl>
+      {outcome.headers && outcome.headers.length > 0 && (
+        <ResponseHeaders headers={outcome.headers} />
+      )}
     </>
   );
 }

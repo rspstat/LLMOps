@@ -1217,6 +1217,30 @@ tbody tr.selected {
   box-shadow: inset 2px 0 0 var(--text);
 }
 
+.response-headers {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.response-headers summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.response-headers summary:hover {
+  color: var(--text);
+}
+
+.response-headers th[scope="row"] {
+  color: var(--muted);
+  font-size: inherit;
+}
+
+.response-headers tr.warn th,
+.response-headers tr.warn td {
+  color: var(--warn);
+}
+
 .trace {
   margin-top: 16px;
 }
