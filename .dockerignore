@@ -10,9 +10,17 @@ docs
 **/.pytest_cache
 **/.ruff_cache
 
-code/backend/.env
-code/backend/.env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/secrets
+**/*.sqlite3
+**/*.db
+
+# Local folders git ignores too (tests/test_dockerignore.py keeps the two lists together).
 code/backend/data
 code/backend/checkpoints
 code/backend/evals/cache
 code/backend/evals/reports
+code/backend/evals/review

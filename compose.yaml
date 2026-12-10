@@ -7,8 +7,10 @@
 services:
   gateway:
     build: .
+    # This machine only. "8000:8000" would also answer other machines on the network, over plain
+    # HTTP: do that only behind something that adds TLS.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file:
       - code/backend/.env
     volumes:
