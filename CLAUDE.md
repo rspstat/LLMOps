@@ -63,6 +63,8 @@ uv run python -m evals.rag_injection report
 uv run python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200
 # 같은 부하를 PostgreSQL(임시 서버)과 worker 여러 개로. Windows의 --workers 는 불안정하다(게이트웨이 없이도 재현)
 uv run --group postgres --group postgres-test python -m scripts.load_test --requests 3000 --concurrency 200 --delay-ms 200 --store postgres --workers 4
+# 실제 HTTP 제공자 코드를 지나게 하고, 소형 상류의 일부를 실패·무응답으로 (가짜 상류 서버, 외부 호출 없음)
+uv run python -m scripts.load_test --requests 3000 --concurrency 100 --delay-ms 200 --upstream http --upstream-timeout-s 2 --fail-percent 10 --hang-percent 5
 ```
 
 Docker(저장소 최상위에서). Docker Desktop이 켜져 있어야 한다.

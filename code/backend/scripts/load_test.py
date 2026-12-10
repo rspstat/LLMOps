@@ -4,6 +4,12 @@
     # PostgreSQL and several worker processes (needs `--group postgres --group postgres-test`)
     uv run --group postgres --group postgres-test python -m scripts.load_test \
         --store postgres --workers 4 --requests 3000 --concurrency 200 --delay-ms 200
+    # the real HTTP adapter against a stand-in model server, some of whose small answers fail
+    uv run python -m scripts.load_test --upstream http --fail-percent 10 --hang-percent 5
+
+By default the models are objects inside the gateway process. With `--upstream http` they are a
+second process on this machine speaking the OpenAI protocol, so the gateway's own HTTP client,
+its timeout and its failover are part of what is loaded.
 
 The gateway runs as its own uvicorn process (traces in a temporary SQLite file, or in a
 throw-away PostgreSQL server) with settings built here and `.env` ignored, so nothing can reach
@@ -18,6 +24,7 @@ another machine, or real model latency.
 
 import argparse
 import asyncio
+import itertools
 import json
 import os
 import socket
@@ -46,6 +53,7 @@ BODIES = {
 }
 
 
+HANG_S = 3600  # longer than any client of the stand-in model server waits
 WORKER_HEADER = "x-load-test-worker"
 ENV_PREFIX = "LOAD_TEST_"  # how the settings reach worker processes
 
@@ -72,6 +80,7 @@ def app_from_env() -> TagWorker:
     from gateway.app import create_app
     from gateway.settings import Settings
     from providers.mock import MockProvider
+    from providers.openai_compat import OpenAICompatProvider
     from providers.registry import ProviderRegistry
 
     database_url = os.environ[f"{ENV_PREFIX}DATABASE_URL"]
@@ -88,6 +97,16 @@ def app_from_env() -> TagWorker:
             async for item in super().stream(request):
                 yield item
 
+    upstream = os.environ.get(f"{ENV_PREFIX}UPSTREAM")
+    timeout_s = float(os.environ.get(f"{ENV_PREFIX}UPSTREAM_TIMEOUT_S", "5"))
+
+    def model(route: str):
+        if not upstream:
+            return SlowMock(f"mock-{route}")
+        return OpenAICompatProvider(
+            route, base_url=f"{upstream}/{route}/v1", model=f"stub-{route}", timeout_s=timeout_s
+        )
+
     settings = Settings(
         _env_file=None,
         gateway_api_key=KEY,
@@ -99,10 +118,88 @@ def app_from_env() -> TagWorker:
         stream_mode=stream_mode,
         web_ui_enabled=False,
     )
-    providers = ProviderRegistry(
-        routes={"small": SlowMock("mock-small"), "frontier": SlowMock("mock-frontier")}
-    )
+    providers = ProviderRegistry(routes={"small": model("small"), "frontier": model("frontier")})
     return TagWorker(create_app(settings, providers=providers))
+
+
+def upstream_app(delay_ms: int, fail_percent: int = 0, hang_percent: int = 0):
+    """The stand-in model server. Only the small route fails or hangs, so the other can cover."""
+    from fastapi import FastAPI
+    from fastapi.responses import JSONResponse, StreamingResponse
+
+    app = FastAPI()
+    asked = itertools.count()
+    usage = {"prompt_tokens": 12, "completion_tokens": 3}
+
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"status": "ok"}
+
+    @app.post("/{route}/v1/chat/completions")
+    async def chat(route: str, body: dict):
+        if route == "small":
+            slot = next(asked) * 37 % 100  # spread over each hundred, the same every run
+            if slot < fail_percent:
+                return JSONResponse({"error": "stand-in failure"}, status_code=500)
+            if slot < fail_percent + hang_percent:
+                await asyncio.sleep(HANG_S)
+        await asyncio.sleep(delay_ms / 1000)
+        model = f"stub-{route}"
+        if not body.get("stream"):
+            message = {"role": "assistant", "content": "A short answer."}
+            choice = {"index": 0, "message": message, "finish_reason": "stop"}
+            return {"model": model, "choices": [choice], "usage": usage}
+
+        def events():
+            for piece in ("A ", "short ", "answer."):
+                chunk = {"model": model, "choices": [{"delta": {"content": piece}}]}
+                yield f"data: {json.dumps(chunk)}\n\n"
+            last = {"model": model, "choices": [{"delta": {}, "finish_reason": "stop"}]}
+            yield f"data: {json.dumps(last | {'usage': usage})}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
+
+    return app
+
+
+def serve_upstream(port: int) -> None:
+    import uvicorn
+
+    settings = (os.environ[f"{ENV_PREFIX}{name}"] for name in ("DELAY_MS", "FAIL", "HANG"))
+    app = upstream_app(*(int(value) for value in settings))
+    # The answers that hang would otherwise be waited for when the server is told to stop.
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", timeout_graceful_shutdown=1)
+
+
+@contextmanager
+def upstream_server(kind: str, environment: dict, log: Path) -> Iterator[dict]:
+    """With `http`, a stand-in model server for as long as the load runs."""
+    if kind != "http":
+        yield environment
+        return
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    with open(log, "w", encoding="utf-8") as out:
+        server = subprocess.Popen(
+            [sys.executable, "-m", "scripts.load_test", "--serve-upstream", str(port)],
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            env=environment,
+        )
+        try:
+            for _ in range(200):
+                try:
+                    httpx.get(f"{url}/healthz", trust_env=False)
+                    break
+                except httpx.TransportError:
+                    time.sleep(0.1)
+            else:
+                show_log(log)
+                raise SystemExit("the stand-in model server did not start")
+            yield environment | {f"{ENV_PREFIX}UPSTREAM": url}
+        finally:
+            stop(server)
 
 
 def serve(port: int, workers: int) -> None:
@@ -155,6 +252,7 @@ async def one(client: httpx.AsyncClient, kind: str) -> dict:
         "ms": elapsed,
         "request_id": response.headers.get("x-request-id"),
         "worker": response.headers.get(WORKER_HEADER),
+        "fallback": response.headers.get("x-llmops-fallback") == "true",
     }
 
 
@@ -315,6 +413,10 @@ def run(
     store: str = "sqlite",
     workers: int = 1,
     url: str | None = None,
+    upstream: str = "mock",
+    upstream_timeout_s: float = 5.0,
+    fail_percent: int = 0,
+    hang_percent: int = 0,
 ) -> int:
     port = free_port()
     with (
@@ -326,14 +428,21 @@ def run(
             f"{ENV_PREFIX}DATABASE_URL": database_url,
             f"{ENV_PREFIX}DELAY_MS": str(delay_ms),
             f"{ENV_PREFIX}STREAM_MODE": stream_mode,
+            f"{ENV_PREFIX}UPSTREAM_TIMEOUT_S": str(upstream_timeout_s),
+            f"{ENV_PREFIX}FAIL": str(fail_percent),
+            f"{ENV_PREFIX}HANG": str(hang_percent),
         }
-        with open(log, "w", encoding="utf-8") as out:
+        upstream_log = Path(folder) / "upstream.log"
+        with (
+            upstream_server(upstream, environment, upstream_log) as environment_for_gateway,
+            open(log, "w", encoding="utf-8") as out,
+        ):
             command = [sys.executable, "-m", "scripts.load_test"]
             server = subprocess.Popen(
                 [*command, "--serve", str(port), "--workers", str(workers)],
                 stdout=out,
                 stderr=subprocess.STDOUT,
-                env=environment,
+                env=environment_for_gateway,
             )
             try:
                 results, measured = asyncio.run(load(port, requests, concurrency, workers))
@@ -360,6 +469,10 @@ def run(
         "requests": requests,
         "concurrency": concurrency,
         "model_delay_ms": delay_ms,
+        "upstream": upstream,
+        "fail_percent": fail_percent,
+        "hang_percent": hang_percent,
+        "answered_by_fallback": sum(r.get("fallback", False) for r in results),
         "stream_mode": stream_mode,
         "store": store,
         "workers": workers,
@@ -404,11 +517,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--database-url", help="an empty, throw-away database to use instead of starting one"
     )
+    parser.add_argument(
+        "--upstream",
+        choices=["mock", "http"],
+        default="mock",
+        help="models inside the gateway, or a stand-in model server reached over HTTP",
+    )
+    parser.add_argument("--upstream-timeout-s", type=float, default=5.0)
+    parser.add_argument("--fail-percent", type=int, default=0, help="small answers that are 500s")
+    parser.add_argument("--hang-percent", type=int, default=0, help="small answers that never come")
     parser.add_argument("--serve", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--serve-upstream", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.serve:
         serve(args.serve, args.workers)
         return 0
+    if args.serve_upstream:
+        serve_upstream(args.serve_upstream)
+        return 0
+    if args.upstream != "http" and (args.fail_percent or args.hang_percent):
+        parser.error("--fail-percent and --hang-percent need --upstream http")
     store = args.store
     if args.database_url:
         store = "sqlite" if args.database_url.startswith("sqlite:") else "postgres"
@@ -420,6 +548,10 @@ def main(argv: list[str] | None = None) -> int:
         store,
         args.workers,
         args.database_url,
+        args.upstream,
+        args.upstream_timeout_s,
+        args.fail_percent,
+        args.hang_percent,
     )
 
 

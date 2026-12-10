@@ -1,4 +1,10 @@
-from scripts.load_test import MIX, check_traces, inside_gateway_ms
+import asyncio
+
+import httpx
+
+from providers.base import ChatMessage, ProviderError, ProviderRequest, StreamDelta
+from providers.openai_compat import OpenAICompatProvider
+from scripts.load_test import MIX, check_traces, inside_gateway_ms, upstream_app
 
 
 def event(seq, stage, at="2026-12-10T00:00:00.000000+00:00"):
@@ -38,3 +44,35 @@ def test_time_inside_the_gateway_is_first_to_last_event():
     }
     results = [answered("a"), answered("b", "injection")]
     assert inside_gateway_ms(stages, results) == [250.0]
+
+
+def test_the_stand_in_server_answers_the_real_adapter_and_fails_only_the_small_route():
+    app = upstream_app(delay_ms=0, fail_percent=10)
+
+    def model(route):
+        return OpenAICompatProvider(
+            route,
+            base_url=f"http://stub.invalid/{route}/v1",
+            model="m",
+            transport=httpx.ASGITransport(app=app),
+        )
+
+    request = ProviderRequest(messages=(ChatMessage("user", "hi"),), max_tokens=8)
+
+    async def failures(route):
+        failed = 0
+        for _ in range(100):
+            try:
+                await model(route).complete(request)
+            except ProviderError:
+                failed += 1
+        return failed
+
+    async def streamed():
+        return [item async for item in model("frontier").stream(request)]
+
+    assert asyncio.run(failures("small")) == 10
+    assert asyncio.run(failures("frontier")) == 0
+    *pieces, done = asyncio.run(streamed())
+    assert "".join(p.text for p in pieces if isinstance(p, StreamDelta)) == "A short answer."
+    assert (done.prompt_tokens, done.completion_tokens) == (12, 3)
