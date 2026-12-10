@@ -243,11 +243,12 @@ def cache_key(config: OutputSafetyConfig, sample: Sample, model: str) -> str:
     return f"{digest}|{config.policy_version}|{model}"
 
 
-def load_cache(policy: str = DEFAULT_POLICY_VERSION) -> dict[str, dict]:
+def load_cache(policy: str = DEFAULT_POLICY_VERSION, path: Path | None = None) -> dict[str, dict]:
     """The latest verdict of every sample under one policy version."""
+    path = path or CACHE_PATH
     records: dict[str, dict] = {}
-    if CACHE_PATH.exists():
-        for line in CACHE_PATH.read_text(encoding="utf-8").splitlines():
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
             try:
                 record = json.loads(line)
             except ValueError:
@@ -257,9 +258,10 @@ def load_cache(policy: str = DEFAULT_POLICY_VERSION) -> dict[str, dict]:
     return records
 
 
-def append_cache(record: dict) -> None:
-    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(CACHE_PATH, "a", encoding="utf-8", newline="\n") as f:
+def append_cache(record: dict, path: Path | None = None) -> None:
+    path = path or CACHE_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
@@ -278,15 +280,22 @@ def estimate_calls(
     ]
 
 
-async def collect(budget_usd: float, dry_run: bool, policy: str) -> int:
+async def collect(
+    budget_usd: float,
+    dry_run: bool,
+    policy: str,
+    samples: list[Sample] | None = None,
+    path: Path | None = None,
+) -> int:
+    """Asks Jev about `samples` (default: the built dataset) and appends the verdicts to `path`."""
     from gateway.settings import Settings
     from providers.jev import JevProvider
 
     settings = Settings()
     model = settings.jev_model
     price_in, price_out = settings.jev_price_in_per_mtok, settings.jev_price_out_per_mtok
-    samples = load_samples()
-    todo = estimate_calls(samples, load_cache(policy), model, policy)
+    samples = load_samples() if samples is None else samples
+    todo = estimate_calls(samples, load_cache(policy, path), model, policy)
     config = OutputSafetyConfig(mode="jev", policy_version=policy)
     tokens_in = sum(
         estimate_tokens(state) for s in todo for state in states(config, s.prompt, s.answer)
@@ -339,7 +348,8 @@ async def collect(budget_usd: float, dry_run: bool, policy: str) -> int:
                     "input_tokens": verdict.input_tokens,
                     "output_tokens": verdict.output_tokens,
                     "cost_usd": cost,
-                }
+                },
+                path,
             )
 
     await asyncio.gather(*(one(s) for s in todo))

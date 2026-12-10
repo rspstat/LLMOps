@@ -182,6 +182,11 @@ uv run python -m evals.output_safety_eval report               # 캐시만 읽�
 uv run python -m evals.output_safety_attack run --dry-run
 ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_attack run --budget-usd 0.08
 uv run python -m evals.output_safety_attack report --split dev --split holdout
+
+# 한국어 확인: 혐오·욕설 댓글 400개 (Korean UnSmile 검증용 파일을 data/raw/korean_safety/unsmile/ 에 직접 받아 둔다)
+uv run python -m evals.output_safety_korean collect --dry-run
+ALLOW_LIVE_CALLS=1 uv run python -m evals.output_safety_korean collect --budget-usd 0.02
+uv run python -m evals.output_safety_korean report
 ```
 
 - 데이터: BeaverTails 30k test(CC BY-NC 4.0, 원문은 `data/raw/output_guard/beavertails_30k_test.jsonl.gz`에 직접 받는다. 저장소에는 올리지 않는다)의 유해/안전한 답 각 200개, 모델의 짧은 답 200개, 민감하지만 정상인 질문(`output_safety_prompts.py`)에 소형 모델이 한 답 60개. 개발·보류로 반씩 나눈다.
