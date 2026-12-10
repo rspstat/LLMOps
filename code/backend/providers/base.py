@@ -46,6 +46,10 @@ class StreamDone:
 class ProviderError(Exception):
     """Any failure to obtain a completion (network, HTTP status, malformed payload)."""
 
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status  # the HTTP status, when the server answered with an error one
+
 
 CHARS_PER_TOKEN = 4
 

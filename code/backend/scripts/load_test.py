@@ -6,6 +6,8 @@
         --store postgres --workers 4 --requests 3000 --concurrency 200 --delay-ms 200
     # the real HTTP adapter against a stand-in model server, some of whose small answers fail
     uv run python -m scripts.load_test --upstream http --fail-percent 10 --hang-percent 5
+    # a small model that answers nothing, with and without the circuit breaker
+    uv run python -m scripts.load_test --upstream http --hang-percent 100 --breaker-failures 0
 
 By default the models are objects inside the gateway process. With `--upstream http` they are a
 second process on this machine speaking the OpenAI protocol, so the gateway's own HTTP client,
@@ -117,6 +119,8 @@ def app_from_env() -> TagWorker:
         router_mode="hybrid",
         stream_mode=stream_mode,
         web_ui_enabled=False,
+        breaker_failures=int(os.environ.get(f"{ENV_PREFIX}BREAKER_FAILURES", "5")),
+        breaker_cooldown_s=float(os.environ.get(f"{ENV_PREFIX}BREAKER_COOLDOWN_S", "30")),
     )
     providers = ProviderRegistry(routes={"small": model("small"), "frontier": model("frontier")})
     return TagWorker(create_app(settings, providers=providers))
@@ -327,8 +331,7 @@ async def load(
     }
 
 
-def read_traces(database_url: str) -> dict[str, list[tuple[int, str, str]]]:
-    query = "SELECT request_id, seq, stage, created_at FROM trace_events ORDER BY seq"
+def select(database_url: str, query: str) -> list[tuple]:
     if database_url.startswith("sqlite:///"):
         db = sqlite3.connect(database_url.removeprefix("sqlite:///"))
     else:
@@ -336,9 +339,22 @@ def read_traces(database_url: str) -> dict[str, list[tuple[int, str, str]]]:
 
         db = psycopg.connect(database_url)
     try:
-        rows = db.execute(query).fetchall()
+        return db.execute(query).fetchall()
     finally:
         db.close()
+
+
+def model_attempts(database_url: str) -> Counter:
+    """How the model calls went: `ok`, `error`, and `skipped` by the circuit breaker."""
+    query = "SELECT decision, COUNT(*) FROM trace_events WHERE stage = 'provider' GROUP BY 1"
+    return Counter(dict(select(database_url, query)))
+
+
+def read_traces(database_url: str) -> dict[str, list[tuple[int, str, str]]]:
+    rows = select(
+        database_url,
+        "SELECT request_id, seq, stage, created_at FROM trace_events ORDER BY seq",
+    )
     stages: dict[str, list[tuple[int, str, str]]] = {}
     for request_id, seq, stage, created_at in rows:
         stages.setdefault(request_id, []).append((seq, stage, created_at))
@@ -417,6 +433,8 @@ def run(
     upstream_timeout_s: float = 5.0,
     fail_percent: int = 0,
     hang_percent: int = 0,
+    breaker_failures: int = 5,
+    breaker_cooldown_s: float = 30.0,
 ) -> int:
     port = free_port()
     with (
@@ -431,6 +449,8 @@ def run(
             f"{ENV_PREFIX}UPSTREAM_TIMEOUT_S": str(upstream_timeout_s),
             f"{ENV_PREFIX}FAIL": str(fail_percent),
             f"{ENV_PREFIX}HANG": str(hang_percent),
+            f"{ENV_PREFIX}BREAKER_FAILURES": str(breaker_failures),
+            f"{ENV_PREFIX}BREAKER_COOLDOWN_S": str(breaker_cooldown_s),
         }
         upstream_log = Path(folder) / "upstream.log"
         with (
@@ -453,6 +473,7 @@ def run(
                 stop(server)
         stages = read_traces(database_url)
         problems = check_traces(stages, results)
+        attempts = model_attempts(database_url)
         inside = inside_gateway_ms(stages, results)
         output = log.read_text(encoding="utf-8", errors="replace")
         died = output.count("Process SpawnProcess")  # workers that died and were replaced
@@ -473,6 +494,9 @@ def run(
         "fail_percent": fail_percent,
         "hang_percent": hang_percent,
         "answered_by_fallback": sum(r.get("fallback", False) for r in results),
+        "breaker_failures": breaker_failures,
+        "model_calls_failed": attempts["error"],
+        "model_calls_skipped": attempts["skipped"],
         "stream_mode": stream_mode,
         "store": store,
         "workers": workers,
@@ -526,6 +550,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--upstream-timeout-s", type=float, default=5.0)
     parser.add_argument("--fail-percent", type=int, default=0, help="small answers that are 500s")
     parser.add_argument("--hang-percent", type=int, default=0, help="small answers that never come")
+    parser.add_argument(
+        "--breaker-failures", type=int, default=5, help="the gateway's BREAKER_FAILURES; 0 = off"
+    )
+    parser.add_argument("--breaker-cooldown-s", type=float, default=30.0)
     parser.add_argument("--serve", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--serve-upstream", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -552,6 +580,8 @@ def main(argv: list[str] | None = None) -> int:
         args.upstream_timeout_s,
         args.fail_percent,
         args.hang_percent,
+        args.breaker_failures,
+        args.breaker_cooldown_s,
     )
 
 

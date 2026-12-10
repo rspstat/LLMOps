@@ -44,7 +44,7 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 - 실패는 모두 `ProviderError`로 통일(네트워크, HTTP 오류, 잘못된 응답). 상세 오류 본문은 200자까지만 담고 키는 포함하지 않는다.
 - 지연 시간은 호출하는 쪽(파이프라인)이 시도마다 잰다. provider가 직접 보고하지 않는다.
 - 구현: `MockProvider`(결정적 echo, 장애 주입 가능), `OpenAICompatProvider`(vLLM·OpenAI 등 `/chat/completions` 호환 서버). Anthropic·Google 네이티브 API와 Jev는 같은 프로토콜로 이후 추가.
-- `ProviderRegistry`: 라우트 이름 → provider. `failover_chain(route)`가 고른 provider → 다른 경로의 provider → (있다면) 명시적 최후 provider 순으로 돌려준다. 같은 객체는 한 번만. 운영 wiring은 최후 provider를 두지 않는다.
+- `ProviderRegistry`: 라우트 이름 → provider. `failover_chain(route)`가 고른 provider → 다른 경로의 provider → (있다면) 명시적 최후 provider 순으로 돌려준다. 같은 객체는 한 번만. 운영 wiring은 최후 provider를 두지 않는다. 연속으로 실패한 provider는 파이프라인이 순서의 뒤로 돌린다(`providers/breaker.py`).
 - 기본 provider는 mock이다. 실제 provider는 `SMALL_PROVIDER` / `FRONTIER_PROVIDER`를 명시적으로 바꿔야만 켜진다.
 
 ### 판정 provider (`providers/decision.py`)
@@ -274,3 +274,4 @@ Jev를 포함한 어떤 provider도 같은 인터페이스로 교체할 수 있�
 | 2026-12-10 | **컨테이너 구성의 두 가지 기본값**: `compose.yaml`은 포트를 `127.0.0.1`에만 열고, SQLite trace 저장소는 프로세스 안의 쓰기를 `threading.Lock`으로 줄 세움 | 처음 빌드해 띄워 보니 평문 HTTP 포트를 모든 네트워크 인터페이스에 여는 설정이었고(다른 기기에서의 접속은 시도하지 않음), 부하에서는 SQLite의 순서 없는 재시도 때문에 trace가 빠졌다. 외부에 열려면 TLS 앞단이 먼저다. WAL·연결 유지는 내구성 설정까지 바꾸는 일이라 하지 않았고, 처리량이 약 100 req/s를 넘어야 하면 PostgreSQL을 쓴다 ([상세](evals/2026-12-10_load-test.md)) |
 | 2026-12-10 | **provider의 HTTP는 TLS 컨텍스트만 공유**(`providers/tls.py`), 클라이언트와 연결은 호출마다 새로 만듦 | 호출마다 만들던 컨텍스트가 지연과 처리량의 대부분이었다. 연결까지 재사용하면 호스팅 API의 왕복을 더 줄일 수 있지만, 이벤트 루프에 묶인 객체의 수명 관리와 끊긴 연결을 다시 쓰는 실패가 새로 생기고 실제 API로 효과를 재지 않았다 ([상세](troubleshooting/2026-12-10_모델을-부를-때마다-인증서를-다시-읽었다.md)) |
 | 2026-12-10 | **직접 서빙은 두 가지**: 여럿이 쓰는 구성은 vLLM(`compose.vllm.yaml`, 이미지 다이제스트와 모델 리비전 고정), Docker 없이 시험할 때는 Transformers 서버(`scripts/slm_server.py`). 기본 소형 모델은 계속 호스팅 API | 같은 모델·GPU에서 정확도는 같고 동시 32의 생성 속도가 34 대 2,384 토큰/초였다. 게이트웨이 코드는 바꿀 것이 없다. 1.5B의 정확도(53%)로는 기본 구성이 될 수 없다 ([상세](evals/2026-12-10_local-small-model.md)) |
+| 2026-12-10 | **circuit breaker는 모델을 빼지 않고 뒤로 미룬다**(기본 연속 5회, 30초). 라우팅 판정기에는 적용하고 유해 답 판정에는 적용하지 않는다. 400·413·415·422는 실패로 세지 않는다. 라이브러리 없이 `providers/breaker.py` | 답이 없는 모델을 요청마다 시간 제한까지 기다리는 문제. 빼 버리면 다른 모델까지 실패할 때 되살아난 모델을 두고 502가 나고, 요청 탓의 오류를 세면 한 클라이언트가 다른 사용자의 경로를 바꿀 수 있다. 안전 검사를 건너뛰는 것은 속도로 바꿀 일이 아니다. 대가: 모델이 되살아나도 최대 30초는 다른 모델이 답하고, 상태는 프로세스마다 따로 ([상세](../code/backend/gateway/README.md#장애-대체와-circuit-breaker)) |

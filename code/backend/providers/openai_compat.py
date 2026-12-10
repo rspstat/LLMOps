@@ -113,7 +113,9 @@ class OpenAICompatProvider:
 
         if response.status_code >= 400:
             body = response.text[:_ERROR_BODY_LIMIT]
-            raise ProviderError(f"{self.name}: HTTP {response.status_code}: {body}")
+            raise ProviderError(
+                f"{self.name}: HTTP {response.status_code}: {body}", status=response.status_code
+            )
         return self._parse(response, request)
 
     def _parse(self, response: httpx.Response, request: ProviderRequest) -> ProviderResponse:
@@ -176,7 +178,8 @@ class OpenAICompatProvider:
                                 continue
                             raise ProviderError(
                                 f"{self.name}: HTTP {response.status_code}: "
-                                f"{body[:_ERROR_BODY_LIMIT]}"
+                                f"{body[:_ERROR_BODY_LIMIT]}",
+                                status=response.status_code,
                             )
                         async for item in self._read_stream(response, request):
                             yield item

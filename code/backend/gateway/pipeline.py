@@ -1,7 +1,7 @@
 import hashlib
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from gateway.live_stream import LiveStream, open_stream
@@ -20,7 +20,8 @@ from providers.base import (
     ProviderResponse,
     estimate_tokens,
 )
-from providers.registry import ProviderRegistry
+from providers.breaker import BreakerConfig, Breakers
+from providers.registry import Candidate, ProviderRegistry
 from rag.context import with_context
 from rag.index import Hit, Retriever
 from router.base import JudgeRecord, RouteDecision, Router
@@ -88,6 +89,8 @@ class Pipeline:
     When the router consulted a judge, a `judge` event is recorded just before the `router`
     event. The router event's latency covers the whole routing step, judge call included.
     Every provider attempt gets its own `provider` event, so a failover shows both attempts.
+    A model that keeps failing is passed over (`provider` / `skipped`) and asked only if the
+    others fail too.
 
     Personal data masked at the input never leaves the gateway: the judge and the models see
     placeholders, and the originals are put back into the answer after the output guard. The
@@ -111,7 +114,9 @@ class Pipeline:
         output_guard: OutputGuard | None = None,
         output_safety: OutputSafety | None = None,
         injection_detector: InjectionDetector | None = None,
+        breakers: Breakers | None = None,
     ) -> None:
+        self._breakers = breakers or Breakers(BreakerConfig(failures=0))
         self._guard = guard
         self._detector = injection_detector
         self._output_guard = output_guard if output_guard and output_guard.enabled else None
@@ -148,10 +153,10 @@ class Pipeline:
         if isinstance(prepared, Blocked):
             return prepared
         request, route, masker = prepared.request, prepared.route, prepared.masker
-        for index, candidate in enumerate(self._providers.failover_chain(route.route.value)):
+        for candidate, fallback in self._candidates(recorder, route):
             price = self._prices.get(candidate.route or "", Price())
             response = await self._attempt(
-                recorder, candidate.provider, request, route, price, fallback=index > 0
+                recorder, candidate.provider, request, route, price, fallback=fallback
             )
             if response is not None:
                 baseline = self._baseline_cost(response)
@@ -162,7 +167,7 @@ class Pipeline:
                     response,
                     route,
                     candidate.provider.name,
-                    fallback_used=index > 0,
+                    fallback_used=fallback,
                     baseline_cost_usd=baseline,
                     pii_masked=sum(masker.counts.values()) if masker else 0,
                     output_action=output_action,
@@ -197,12 +202,15 @@ class Pipeline:
             return prepared
         request, route, masker = prepared.request, prepared.route, prepared.masker
         prompt_estimate = sum(estimate_tokens(m.content) for m in request.messages)
-        for index, candidate in enumerate(self._providers.failover_chain(route.route.value)):
+        for candidate, fallback in self._candidates(recorder, route):
+            breaker = self._breakers.of(candidate.provider)
             start = time.perf_counter()
             items = open_stream(candidate.provider, request)
+            breaker.begin()
             try:
                 first = await anext(items)
             except (ProviderError, StopAsyncIteration) as exc:
+                breaker.failed(exc)
                 recorder.record(
                     "provider",
                     "error",
@@ -210,16 +218,19 @@ class Pipeline:
                     detail={
                         "provider": candidate.provider.name,
                         "route": route.route.value,
-                        "fallback": index > 0,
+                        "fallback": fallback,
                         "error": str(exc) or "the stream ended before its first item",
                     },
                 )
                 continue
+            except BaseException:
+                breaker.abandoned()
+                raise
             return LiveStream(
                 recorder=recorder,
                 provider=candidate.provider.name,
                 route=route,
-                fallback_used=index > 0,
+                fallback_used=fallback,
                 price=self._prices.get(candidate.route or "", Price()),
                 baseline_price=self._prices.get("frontier", Price()),
                 masker=masker,
@@ -231,8 +242,40 @@ class Pipeline:
                 started=start,
                 first_item_ms=_elapsed_ms(start),
                 prompt_estimate=prompt_estimate,
+                breaker=breaker,
             )
         raise ProviderUnavailableError("the routed provider and every fallback failed")
+
+    def _candidates(
+        self, recorder: TraceRecorder, route: RouteDecision
+    ) -> Iterator[tuple[Candidate, bool]]:
+        """The failover chain with the models that keep failing moved to the end, each with
+        whether it is a fallback (not the model the router chose).
+
+        Nothing is dropped: if every other model fails, a passed-over one is still asked, so
+        no request fails that would have been answered without the breaker.
+        """
+        chain = self._providers.failover_chain(route.route.value)
+        passed_over: list[Candidate] = []
+        reported = 0
+        for candidate in chain:
+            if self._breakers.of(candidate.provider).is_open():
+                passed_over.append(candidate)
+                continue
+            for skipped in passed_over[reported:]:
+                recorder.record(
+                    "provider",
+                    "skipped",
+                    detail={
+                        "provider": skipped.provider.name,
+                        "route": route.route.value,
+                        "reason": "circuit_open",
+                    },
+                )
+            reported = len(passed_over)
+            yield candidate, candidate is not chain[0]
+        for candidate in passed_over:
+            yield candidate, candidate is not chain[0]
 
     async def _prepare(
         self,
@@ -472,9 +515,12 @@ class Pipeline:
     ) -> ProviderResponse | None:
         start = time.perf_counter()
         detail: dict = {"provider": provider.name, "route": route.route.value, "fallback": fallback}
+        breaker = self._breakers.of(provider)
+        breaker.begin()
         try:
             response = await provider.complete(request)
         except ProviderError as exc:
+            breaker.failed(exc)
             recorder.record(
                 "provider",
                 "error",
@@ -482,6 +528,10 @@ class Pipeline:
                 detail={**detail, "error": str(exc)},
             )
             return None
+        except BaseException:
+            breaker.abandoned()
+            raise
+        breaker.succeeded()
 
         detail["finish_reason"] = response.finish_reason
         # Kept with the request so that savings stay those of the prices in force at the time.

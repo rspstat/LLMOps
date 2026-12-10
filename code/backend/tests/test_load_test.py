@@ -2,9 +2,16 @@ import asyncio
 
 import httpx
 
+from gateway.trace import SqliteTraceStore, TraceRecorder
 from providers.base import ChatMessage, ProviderError, ProviderRequest, StreamDelta
 from providers.openai_compat import OpenAICompatProvider
-from scripts.load_test import MIX, check_traces, inside_gateway_ms, upstream_app
+from scripts.load_test import (
+    MIX,
+    check_traces,
+    inside_gateway_ms,
+    model_attempts,
+    upstream_app,
+)
 
 
 def event(seq, stage, at="2026-12-10T00:00:00.000000+00:00"):
@@ -76,3 +83,14 @@ def test_the_stand_in_server_answers_the_real_adapter_and_fails_only_the_small_r
     *pieces, done = asyncio.run(streamed())
     assert "".join(p.text for p in pieces if isinstance(p, StreamDelta)) == "A short answer."
     assert (done.prompt_tokens, done.completion_tokens) == (12, 3)
+
+
+def test_model_calls_are_counted_by_how_they_went(tmp_path):
+    store = SqliteTraceStore(tmp_path / "t.sqlite3")
+    recorder = TraceRecorder("a")
+    for decision in ("error", "skipped", "ok", "skipped"):
+        recorder.record("provider", decision)
+    recorder.record("router", "small")
+    store.write_many(recorder.events)
+    attempts = model_attempts(f"sqlite:///{(tmp_path / 't.sqlite3').as_posix()}")
+    assert (attempts["ok"], attempts["error"], attempts["skipped"]) == (1, 1, 2)

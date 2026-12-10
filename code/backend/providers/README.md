@@ -13,6 +13,7 @@
 | `llm_judge.py` | 대화 모델에게 JSON 판정을 요청(비교용) |
 | `mock_decision.py` | 오프라인 가짜 판정기(기본값) |
 | `registry.py` | 라우트별 provider와 장애 시 대체 순서 |
+| `breaker.py` | 연속 실패한 상류를 잠시 뒤로 미루는 circuit breaker([동작](../gateway/README.md#장애-대체와-circuit-breaker)) |
 
 - 생성 모델은 `SMALL_PROVIDER` / `FRONTIER_PROVIDER`, 판정기는 `JUDGE_PROVIDER`로 켠다. 기본은 모두 mock이라 키가 있어도 외부 호출이 없다.
 - 판정기는 선택지가 정해진 판정에만 쓴다. 글쓰기·깊은 추론은 생성 모델의 몫이다.

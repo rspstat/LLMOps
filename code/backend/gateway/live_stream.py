@@ -31,6 +31,7 @@ from providers.base import (
     StreamDone,
     StreamingProvider,
 )
+from providers.breaker import CircuitBreaker
 from router.base import RouteDecision
 
 if TYPE_CHECKING:
@@ -81,7 +82,9 @@ class LiveStream:
         started: float,
         first_item_ms: int,
         prompt_estimate: int,
+        breaker: CircuitBreaker | None = None,
     ) -> None:
+        self._breaker = breaker
         self.provider = provider
         self.route = route
         self.fallback_used = fallback_used
@@ -180,6 +183,13 @@ class LiveStream:
             self.finish_reason = "error" if self.error else "stop"
         if blocked:
             self.finish_reason = "content_filter"
+        if self._breaker is not None:  # only now is it known how the model's stream went
+            if self.error:
+                self._breaker.failed()
+            elif aborted:
+                self._breaker.abandoned()
+            else:
+                self._breaker.succeeded()
         self.usage = {
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,

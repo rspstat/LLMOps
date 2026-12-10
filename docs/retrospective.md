@@ -56,7 +56,7 @@ OpenAI 호환 게이트웨이가 요청을 받아 **입력 가드 → 라우팅 
 - **사람의 검토.** 난이도 라벨, 직접 쓴 정답, 공격 씨앗 문장은 모두 AI가 썼고 검토되지 않았다.
 - **실제 트래픽.** 모든 측정이 합성 데이터이다. 특히 분류기의 성적은 학습한 분포 밖에서는 알 수 없다.
 - **적응형 공격.** 방어를 아는 공격자를 시험하지 않았다.
-- **운영 환경.** 운영 PostgreSQL, 서버 배포는 돌려 보지 않았다. 동시 부하는 이 PC 한 대와 mock 모델로만 봤다(Windows worker 1개: 약 250 req/s, 실패 0. Windows의 4개는 uvicorn 문제로 요청이 실패함. Linux 컨테이너의 PostgreSQL: worker 1개 약 185, 4개 305~406 req/s. `compose.yaml`의 SQLite 구성: 약 100 req/s. 실제 HTTP 제공자 코드를 지나면 Windows 약 120, 컨테이너(DB 메모리) 약 257 req/s. [기록](evals/2026-12-10_load-test.md)). 죽은 상류를 건너뛰는 circuit breaker와 연결 재사용은 없다. 소형 모델 직접 서빙은 1.5B 모델 하나만 해 보았다(Transformers와 vLLM, [기록](evals/2026-12-10_local-small-model.md)).
+- **운영 환경.** 운영 PostgreSQL, 서버 배포는 돌려 보지 않았다. 동시 부하는 이 PC 한 대와 mock 모델로만 봤다(Windows worker 1개: 약 250 req/s, 실패 0. Windows의 4개는 uvicorn 문제로 요청이 실패함. Linux 컨테이너의 PostgreSQL: worker 1개 약 185, 4개 305~406 req/s. `compose.yaml`의 SQLite 구성: 약 100 req/s. 실제 HTTP 제공자 코드를 지나면 Windows 약 120, 컨테이너(DB 메모리) 약 257 req/s. [기록](evals/2026-12-10_load-test.md)). 죽은 상류를 잠시 미루는 circuit breaker는 12-10에 넣었지만 상태가 프로세스마다 따로이고 실제 상용 API의 장애로는 확인하지 않았다. 연결 재사용은 없다. 소형 모델 직접 서빙은 1.5B 모델 하나만 해 보았다(Transformers와 vLLM, [기록](evals/2026-12-10_local-small-model.md)).
 - **RAG의 일반성.** 이 저장소의 문서 한 모음, 임베딩 모델 하나, 질문 47개(AI가 문서를 보고 쓴 것, 사람의 검토 없음)로만 쟀다. 하이브리드 검색·재순위화·조각 크기는 시험하지 않았고, 채점은 낱말 포함 여부이다.
 
 ## 다음에 한다면

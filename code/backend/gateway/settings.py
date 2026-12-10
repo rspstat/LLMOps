@@ -136,6 +136,11 @@ class Settings(BaseSettings):
     small_provider: Literal["mock", "slm"] = "mock"
     frontier_provider: Literal["mock", "openai"] = "mock"
     provider_timeout_s: float = 30.0
+    # A model server (or a remote routing judge) that fails this many times in a row is left
+    # alone for the cooldown and then tried with one request. 0 turns this off. See
+    # providers/breaker.py.
+    breaker_failures: int = Field(default=5, ge=0)
+    breaker_cooldown_s: float = Field(default=30.0, gt=0.0, allow_inf_nan=False)
     # The address, not `localhost`: that tries ::1 first, 250 ms a call when the server is IPv4.
     slm_base_url: str = "http://127.0.0.1:8001/v1"
     slm_model: str = ""

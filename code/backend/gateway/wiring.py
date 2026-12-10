@@ -4,6 +4,7 @@ from guards.detectors import ClassifierDetector
 from guards.input_guard import InputGuard, InputGuardConfig
 from guards.output_guard import OutputGuard, OutputGuardConfig
 from guards.output_safety import OutputSafety, OutputSafetyConfig
+from providers.breaker import BreakerConfig, Breakers, CircuitBreaker, GuardedJudge
 from providers.classifier_decision import ClassifierDecisionProvider
 from providers.decision import DecisionProvider
 from providers.jev import JevProvider
@@ -127,6 +128,10 @@ def build_retriever(settings: Settings) -> Retriever | None:
     return IndexRetriever(index, E5Embedder(index.model))
 
 
+def breaker_config(settings: Settings) -> BreakerConfig:
+    return BreakerConfig(settings.breaker_failures, settings.breaker_cooldown_s)
+
+
 def build_router(settings: Settings, judge: DecisionProvider | None = None) -> Router:
     rules = RuleRouter(
         RouterConfig(
@@ -137,9 +142,14 @@ def build_router(settings: Settings, judge: DecisionProvider | None = None) -> R
     )
     if settings.router_mode == "rules":
         return rules  # the judge is not even constructed, so no call can be made
+    judge = judge or build_judge(settings)
+    # A judge reached over the network can hang, and every request would wait for it. The harm
+    # judge of answers is deliberately not guarded this way: skipping it would skip a check.
+    if settings.judge_provider in ("jev", "llm") and settings.breaker_failures:
+        judge = GuardedJudge(judge, CircuitBreaker(judge.name, breaker_config(settings)))
     return HybridRouter(
         rules,
-        judge or build_judge(settings),
+        judge,
         HybridConfig(
             promote_threshold=settings.router_promote_threshold,
             judge_only=settings.router_mode == "judge_only",
@@ -154,8 +164,10 @@ def build_pipeline(
     judge: DecisionProvider | None = None,
     safety_judge: DecisionProvider | None = None,
     retriever: Retriever | None = None,
+    breakers: Breakers | None = None,
 ) -> Pipeline:
     return Pipeline(
+        breakers=breakers or Breakers(breaker_config(settings)),
         guard=InputGuard(
             InputGuardConfig(
                 max_input_chars=settings.guard_max_input_chars,

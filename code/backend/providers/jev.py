@@ -59,7 +59,9 @@ class JevProvider:
 
         if response.status_code >= 400:
             body = response.text[:_ERROR_BODY_LIMIT]
-            raise ProviderError(f"{self.name}: HTTP {response.status_code}: {body}")
+            raise ProviderError(
+                f"{self.name}: HTTP {response.status_code}: {body}", status=response.status_code
+            )
         return validate_decision(self._parse(response, state, question), question)
 
     def _parse(
