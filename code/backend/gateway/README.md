@@ -60,7 +60,7 @@ FastAPI 게이트웨이. 클라이언트 요청을 받아 가드 → 라우터 �
 - 모델 교체는 **첫 조각이 오기 전**의 실패에만 한다. 그 뒤에 실패하면 이미 나간 글자는 두고 `error` 이벤트(`stream_interrupted`)와 `[DONE]`으로 끝낸다.
 - 헤더가 답보다 먼저 나가므로 `X-LLMOps-Cost-USD`, `-Baseline-Cost-USD`, `-Output-Guard`가 없고 `X-LLMOps-Stream: live`가 붙는다. 비용과 가드 결과는 trace(`provider`·`output_guard` 이벤트, 스트림이 끝난 뒤 기록), 대시보드, 예산에 들어간다.
 - 카나리가 나오면 그 자리에서 멈추고 `content_filter`로 끝낸다(카나리는 나가지 않는다). 클라이언트가 떠나면 trace에 `aborted`와 어림잡은 토큰이 남는다.
-- 실제 모델에서 첫 글자가 짧은 답에서 17%, 긴 답에서 58% 빨라졌다(n=3). 측정과 한계는 [기록](../../../docs/evals/2026-12-10_live-streaming.md).
+- 실제 모델에서 첫 글자가 짧은 답에서 23%, 긴 답에서 65% 빨라졌다(n=3, [값](../../../docs/evals/2026-12-10_latency-recheck.md)). 방식과 한계는 [기록](../../../docs/evals/2026-12-10_live-streaming.md).
 
 ## 문서 검색 (RAG, 선택)
 

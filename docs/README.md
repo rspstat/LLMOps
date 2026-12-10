@@ -31,6 +31,7 @@
 | [2026-12-10_output-safety.md](evals/2026-12-10_output-safety.md) | 답이 유해한지 판정하는 출력 가드: 탐지율·오탐률, 우회 시험, 한국어 확인 |
 | [2026-12-10_rag.md](evals/2026-12-10_rag.md) | 문서 검색(RAG): 검색 적중률, 답의 근거, 조각에 심은 지시 |
 | [2026-12-10_load-test.md](evals/2026-12-10_load-test.md) | 동시 부하: Windows와 Linux 컨테이너, SQLite와 PostgreSQL, worker 수 |
+| [2026-12-10_latency-recheck.md](evals/2026-12-10_latency-recheck.md) | TLS 수정 뒤 실제 모델로 다시 잰 지연: 라우팅, 스트리밍, 유해 답 판정 |
 
 ## 트러블슈팅 기록 (`troubleshooting/`)
 
