@@ -39,7 +39,7 @@ OpenAI SDK의 `base_url`만 바꾸면 쓸 수 있는 LLM 중간 서버이다. �
 | **지연 (p50)** | **967 ms** | 판정 시간 포함. 상용만 941 ms. 12-10에 다른 PC에서 80문항을 [다시 재면](docs/evals/2026-12-10_latency-recheck.md) 869 / 877 ms |
 | **인젝션 탐지** | 기본 규칙 **23.8%**, 분류기 추가 시 **58.7%** | 공격 252개 |
 | **정상 요청 오탐** | **0 / 320** | 위 두 가드 설정 모두 |
-| **자동 테스트** | 백엔드 **1,424개**, 프런트엔드 **131개** | 외부 호출 없이 실행 |
+| **자동 테스트** | 백엔드 **1,434개**, 프런트엔드 **131개** | 외부 호출 없이 실행 |
 
 > 평가 문항과 공격 문장은 AI가 작성한 합성 데이터이고 사람이 검토하지 않았다. Jev 판정기로 정확도 95%를 목표로 고른 설정은 보류에서 불합격했다. 자세한 조건은 [라우팅 검증](docs/evals/2026-11-25_dataset-v2-holdout-results.md)과 [가드 평가](docs/evals/2026-11-26_guard-v1.md)에 있다.
 
@@ -225,7 +225,7 @@ docs/              제품 정의, 설계와 결정, 평가 보고서, 트러블�
 - [x] **6. 벤치마크**: LLM 단독 대 하이브리드, Jev 대 [파인튜닝 분류기](docs/evals/2026-11-26_router-classifier.md) 대 [LLM judge](docs/evals/2026-11-26_llm-judge.md). 기본 판정기는 Jev
 - [x] **7. 마무리**: 대시보드 정리, [회고 초안](docs/retrospective.md)
 
-로드맵 밖에서 웹 대시보드, 예산 상한, 평가 결과 화면을 추가했다. 모델이 만드는 대로 보내는 스트리밍은 선택 모드(`STREAM_MODE=live`)로 더했다. 소형 오픈소스 모델 직접 서빙은 Transformers와 vLLM으로 해 보았고([측정](docs/evals/2026-12-10_local-small-model.md)), 문서 검색(RAG)은 벡터 DB 없이 SQLite와 로컬 임베딩으로 최소한만 구현해 이 프로젝트 문서에 대한 질문으로 쟀다([측정](docs/evals/2026-12-10_rag.md)).
+로드맵 밖에서 웹 대시보드, 예산 상한, 평가 결과 화면을 추가했다. 모델이 만드는 대로 보내는 스트리밍은 선택 모드(`STREAM_MODE=live`)로 더했다. 소형 오픈소스 모델 직접 서빙은 Transformers와 vLLM으로 해 보았고([측정](docs/evals/2026-12-10_local-small-model.md)), 문서 검색(RAG)은 벡터 DB 없이 SQLite와 로컬 임베딩으로 최소한만 구현해 이 프로젝트 문서에 대한 질문으로 쟀다([측정](docs/evals/2026-12-10_rag.md)). 기존 도구와는 RouteLLM·LiteLLM의 라우팅 판정을 같은 문항으로([비교](docs/evals/2026-12-10_external-routers.md)), LiteLLM 프록시를 같은 부하·모델 장애·입력 가드 프롬프트로([비교](docs/evals/2026-12-12_external-gateways.md)) 직접 재었다.
 
 ## 문서
 

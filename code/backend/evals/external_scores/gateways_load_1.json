@@ -1,0 +1,143 @@
+{
+ "no_failure": {
+  "llmops": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 0,
+   "same_model_retries": 0,
+   "seconds": 14.1,
+   "requests_per_second": 213.0,
+   "latency_ms": {
+    "p50": 901,
+    "p95": 972,
+    "p99": 1457
+   }
+  },
+  "litellm_default": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 0,
+   "same_model_retries": 0,
+   "seconds": 32.8,
+   "requests_per_second": 91.4,
+   "latency_ms": {
+    "p50": 2175,
+    "p95": 2326,
+    "p99": 2661
+   }
+  },
+  "litellm_matched": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 0,
+   "same_model_retries": 0,
+   "seconds": 32.4,
+   "requests_per_second": 92.7,
+   "latency_ms": {
+    "p50": 2139,
+    "p95": 2288,
+    "p99": 2396
+   }
+  }
+ },
+ "partial_failure": {
+  "llmops": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 455,
+   "same_model_retries": 0,
+   "seconds": 17.4,
+   "requests_per_second": 172.0,
+   "latency_ms": {
+    "p50": 389,
+    "p95": 1106,
+    "p99": 2504
+   }
+  },
+  "litellm_default": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 9,
+   "same_model_retries": 501,
+   "seconds": 43.8,
+   "requests_per_second": 68.5,
+   "latency_ms": {
+    "p50": 998,
+    "p95": 3810,
+    "p99": 4513
+   }
+  },
+  "litellm_matched": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 2855,
+   "same_model_retries": 0,
+   "seconds": 39.4,
+   "requests_per_second": 76.2,
+   "latency_ms": {
+    "p50": 1304,
+    "p95": 1373,
+    "p99": 1684
+   }
+  }
+ },
+ "small_hangs": {
+  "llmops": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 3000,
+   "same_model_retries": 0,
+   "seconds": 16.2,
+   "requests_per_second": 185.0,
+   "latency_ms": {
+    "p50": 446,
+    "p95": 489,
+    "p99": 3172
+   }
+  },
+  "litellm_default": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 3000,
+   "same_model_retries": 0,
+   "seconds": 117.8,
+   "requests_per_second": 25.5,
+   "latency_ms": {
+    "p50": 1404,
+    "p95": 11588,
+    "p99": 12607
+   }
+  },
+  "litellm_matched": {
+   "requests": 3000,
+   "answered": 3000,
+   "failed": 0,
+   "failure_kinds": {},
+   "answered_by_other_model": 3000,
+   "same_model_retries": 0,
+   "seconds": 50.4,
+   "requests_per_second": 59.5,
+   "latency_ms": {
+    "p50": 1470,
+    "p95": 3968,
+    "p99": 4930
+   }
+  }
+ }
+}
