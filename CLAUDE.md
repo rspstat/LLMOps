@@ -96,6 +96,10 @@ uv run python -m scripts.serving_bench --model <모델명> [--base-url http://12
 uv run python -m evals.run resmall --dataset <파일> --source <캐시> --name <새 캐시> --model <모델명>  # 로컬 서버의 소형 답만 다시 수집(주소가 이 PC가 아니면 거부)
 uv run python -m scripts.label_review.sample                # 사람 검토용 표(evals/review/sheet.csv). 결과는 scripts.label_review.analyze --results <파일>
 uv run python -m scripts.external_routers.compare          # RouteLLM·LiteLLM과 Jev 비교(저장된 점수와 캐시만 읽음). 점수는 별도 환경에서 scripts/external_routers/score.py로 만든다
+# LiteLLM 프록시와 게이트웨이를 같은 부하·같은 프롬프트로 비교(가짜 모델 서버, 외부 호출 없음). LiteLLM은 프로젝트와 분리된 환경(.venv-litellm, git 제외)에 설치한다
+uv venv ../../.venv-litellm --python 3.12 && uv pip install --python ../../.venv-litellm/Scripts/python.exe "litellm[proxy]==1.113.0"
+uv run python -m scripts.external_gateways.compare load --litellm-python ../../.venv-litellm/Scripts/python.exe --out evals/external_scores/gateways_load_1.json
+uv run --group train python -m scripts.external_gateways.compare guard --litellm-python ../../.venv-litellm/Scripts/python.exe --out evals/external_scores/gateways_guard.json
 uv sync --group train                                       # 파인튜닝 의존성(PyTorch CUDA 약 3GB). GPU: RTX 3060 Ti(8GB). 2026-11-30 이전의 학습·지연 시간은 RTX 2070에서 잰 값
 uv run --group train python -m classifiers.guard_experiment     # 가드 분류기 학습·개발용 교차 검증 (약 8분)
 uv run --group train python -m classifiers.router_experiment    # 라우팅 분류기와 판정 캐시 (평가 캐시 필요, 약 5분)
