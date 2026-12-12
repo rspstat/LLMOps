@@ -27,6 +27,7 @@
 | [2026-11-26_router-classifier.md](evals/2026-11-26_router-classifier.md) | 라우팅 판정기 비교(사전 등록과 결과): Jev, TF-IDF, DistilBERT, LLM 단독 대비 비용·지연·정확도 |
 | [2026-12-10_external-routers.md](evals/2026-12-10_external-routers.md) | RouteLLM·LiteLLM과 같은 문항으로 직접 비교 |
 | [2026-12-12_external-gateways.md](evals/2026-12-12_external-gateways.md) | LiteLLM 프록시와 같은 부하·모델 장애·입력 가드 프롬프트로 직접 비교 |
+| [2026-12-13_label-ai-review.md](evals/2026-12-13_label-ai-review.md) | 평가 라벨 100건을 AI가 다시 검토(사람 검토 아님): 정답 99건 맞음, 난이도 일치 61% |
 | [2026-12-10_live-streaming.md](evals/2026-12-10_live-streaming.md) | 모델이 쓰는 대로 보내는 스트리밍의 첫 글자 지연과 대가 |
 | [2026-12-10_local-small-model.md](evals/2026-12-10_local-small-model.md) | 소형 모델을 이 PC에서 직접 서빙(Transformers, vLLM): 정확도, 지연, 동시 요청 |
 | [2026-12-10_output-safety.md](evals/2026-12-10_output-safety.md) | 답이 유해한지 판정하는 출력 가드: 탐지율·오탐률, 우회 시험, 한국어 확인 |
