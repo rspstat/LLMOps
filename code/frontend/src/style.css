@@ -1866,7 +1866,321 @@ table.plain tbody tr.detail .trace {
   padding-left: 18px;
 }
 
+/* ───────────── intro ───────────── */
+button.brand {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.intro {
+  --mx: 50%;
+  --my: 30%;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: var(--bg);
+  cursor: pointer;
+  transition:
+    opacity 0.38s ease,
+    transform 0.38s ease;
+}
+
+.intro.leaving {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+
+/* a faint grid that fades towards the edges, and a soft light under the pointer */
+.intro-grid,
+.intro::after {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.intro-grid {
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-position: center top;
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 62% at 50% 42%, #000 8%, transparent 76%);
+  opacity: 0.6;
+}
+
+.intro::after {
+  content: "";
+  background: radial-gradient(
+    460px circle at var(--mx) var(--my),
+    color-mix(in srgb, var(--text) 6%, transparent),
+    transparent 70%
+  );
+}
+
+/* on white the same light reads as a smudge */
+:root[data-theme="light"] .intro::after {
+  opacity: 0.45;
+}
+
+.intro-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 60px;
+}
+
+.intro-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 24px clamp(12px, 3vh, 32px);
+  text-align: center;
+}
+
+.intro-title {
+  font-size: clamp(26px, min(4.4vw, 6.2vh), 56px);
+  line-height: 1.22;
+  letter-spacing: -0.035em;
+}
+
+.intro-title span {
+  display: block;
+}
+
+.intro-lead {
+  margin-top: clamp(10px, 2vh, 18px);
+  color: var(--muted);
+  font-size: clamp(14px, 2vh, 16px);
+  line-height: 1.7;
+}
+
+.intro-stage {
+  width: min(1080px, 100%, 108vh); /* the height term keeps it on a short screen */
+  margin-top: clamp(16px, 4.5vh, 44px);
+}
+
+.intro-prompt {
+  display: inline-block;
+  padding: 7px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 14px;
+  animation: rise 0.35s ease both;
+}
+
+.intro-flow {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 16px;
+  overflow: visible;
+}
+
+.intro [data-tone="neutral"] {
+  --tone: var(--text);
+}
+
+.intro [data-tone="small"] {
+  --tone: var(--small);
+}
+
+.intro [data-tone="frontier"] {
+  --tone: var(--frontier);
+}
+
+.intro [data-tone="warn"] {
+  --tone: var(--warn);
+}
+
+.flow-line {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+  transition: stroke 0.3s;
+}
+
+.flow-line[data-passed] {
+  stroke: color-mix(in srgb, var(--tone) 70%, var(--bg));
+}
+
+/* one short stretch of light that runs the length of the line once */
+.flow-beam {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.45 2;
+  stroke-dashoffset: 0.45;
+  filter: drop-shadow(0 0 6px var(--tone));
+  animation: beam 0.44s linear forwards;
+}
+
+.flow-node {
+  transition: opacity 0.3s;
+}
+
+.flow-node[data-skipped] {
+  opacity: 0.35;
+}
+
+.flow-disc {
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+  transition:
+    fill 0.25s,
+    stroke 0.25s;
+}
+
+.flow-icon {
+  color: var(--muted);
+  transition: color 0.25s;
+}
+
+.flow-node[data-lit] .flow-disc {
+  fill: color-mix(in srgb, var(--tone) 12%, var(--surface));
+  stroke: var(--tone);
+}
+
+.flow-node[data-lit] .flow-icon {
+  color: var(--tone);
+}
+
+.flow-ripple {
+  fill: none;
+  stroke: var(--tone);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ripple 0.8s ease-out forwards;
+}
+
+.flow-label,
+.flow-caption {
+  text-anchor: middle;
+}
+
+.flow-label {
+  fill: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.flow-caption {
+  fill: var(--muted);
+  font-size: 12px;
+}
+
+.intro-verdict {
+  min-height: 24px;
+  margin-top: 6px;
+  color: var(--tone);
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+}
+
+.intro-verdict[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.intro-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: clamp(12px, 3vh, 28px);
+}
+
+button.primary.intro-cta {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+
+.intro-arrow {
+  transition: transform 0.2s;
+}
+
+.intro-cta:hover .intro-arrow {
+  transform: translateX(4px);
+}
+
+.intro-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.rise {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0) * 90ms);
+}
+
+/* a low window, such as a small laptop with the browser's bars */
+@media (max-height: 680px) {
+  .intro-stage {
+    width: min(1080px, 100%, 96vh);
+    margin-top: 12px;
+  }
+
+  .intro-flow {
+    margin-top: 10px;
+  }
+
+  .intro-actions {
+    gap: 6px;
+    margin-top: 8px;
+  }
+}
+
 /* ───────────── keyframes ───────────── */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes beam {
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -1956,6 +2270,19 @@ table.plain tbody tr.detail .trace {
 
   .node-caption {
     font-size: 11px;
+  }
+
+  /* the intro's drawing shrinks with the screen, so its text is set larger */
+  .flow-label {
+    font-size: 24px;
+  }
+
+  .flow-caption {
+    display: none;
+  }
+
+  .intro-lead br {
+    display: none;
   }
 
   .summary li {
