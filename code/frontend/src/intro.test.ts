@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { FLOW_EDGES, INTRO_SCENES, introFrame, LOOP_TICKS, STILL_TICK } from "./intro";
+import {
+  ANSWERED_HOLD_MS,
+  BLOCKED_HOLD_MS,
+  FLOW_EDGES,
+  INTRO_SCENES,
+  introFrame,
+  LOOP_TICKS,
+  STILL_TICK,
+  TICK_MS,
+} from "./intro";
 
 const frames = Array.from({ length: LOOP_TICKS }, (_, tick) => introFrame(tick));
 
@@ -9,15 +18,18 @@ describe("intro animation", () => {
     expect(introFrame(0).scene.id).toBe("easy");
   });
 
-  it("walks every scene's whole path, one line at a time", () => {
+  it("walks every scene's whole path, one line at a time, and rests only at its end", () => {
     for (const scene of INTRO_SCENES) {
       const own = frames.filter((frame) => frame.scene.id === scene.id);
       const lines = own.flatMap((frame) => frame.travelling ?? []);
       expect(lines).toEqual(scene.path.slice(1).map((_, index) => index));
+      expect(own.slice(0, -1).map((frame) => frame.ms)).toEqual(own.slice(1).map(() => TICK_MS));
       expect(own.at(-1)).toMatchObject({
         reached: scene.path.length,
         travelling: null,
         decided: true,
+        // the blocked request stays longer: its verdict shows only then
+        ms: scene.id === "attack" ? BLOCKED_HOLD_MS : ANSWERED_HOLD_MS,
       });
     }
   });

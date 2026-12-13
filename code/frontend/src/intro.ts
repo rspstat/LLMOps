@@ -56,7 +56,9 @@ export const INTRO_SCENES: readonly IntroScene[] = [
 ];
 
 export const TICK_MS = 440;
-const HOLD_TICKS = 4;
+/** How long a request stays on its last stage before the next one starts. */
+export const ANSWERED_HOLD_MS = 1200;
+export const BLOCKED_HOLD_MS = 2200; // the only time the blocked sentence and its verdict show
 
 export interface IntroFrame {
   scene: IntroScene;
@@ -66,10 +68,12 @@ export interface IntroFrame {
   travelling: number | null;
   /** The request has reached the stage where its verdict shows. */
   decided: boolean;
+  /** How long this frame stays on the screen. */
+  ms: number;
 }
 
-/** A scene alternates stage, line, stage... and then rests on its last stage. */
-const sceneTicks = (scene: IntroScene) => scene.path.length * 2 - 1 + HOLD_TICKS;
+/** A scene alternates stage, line, stage... and ends on its last stage. */
+const sceneTicks = (scene: IntroScene) => scene.path.length * 2 - 1;
 
 export const LOOP_TICKS = INTRO_SCENES.reduce((sum, scene) => sum + sceneTicks(scene), 0);
 
@@ -84,8 +88,9 @@ export function introFrame(tick: number): IntroFrame {
     if (rest < sceneTicks(candidate)) break;
     rest -= sceneTicks(candidate);
   }
-  const arrival = scene.path.length * 2 - 2; // the tick on which the last stage is reached
-  const reached = Math.min(scene.path.length, Math.floor(rest / 2) + 1);
-  const travelling = rest < arrival && rest % 2 === 1 ? (rest - 1) / 2 : null;
-  return { scene, reached, travelling, decided: reached > scene.colourFrom };
+  const reached = Math.floor(rest / 2) + 1;
+  const travelling = rest % 2 === 1 ? (rest - 1) / 2 : null;
+  const hold = scene.path.at(-1) === "response" ? ANSWERED_HOLD_MS : BLOCKED_HOLD_MS;
+  const ms = rest === sceneTicks(scene) - 1 ? hold : TICK_MS;
+  return { scene, reached, travelling, decided: reached > scene.colourFrom, ms };
 }

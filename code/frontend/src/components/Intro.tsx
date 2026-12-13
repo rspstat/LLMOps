@@ -6,7 +6,7 @@ import {
   type PointerEvent,
   type SVGProps,
 } from "react";
-import { FLOW_EDGES, introFrame, STILL_TICK, TICK_MS, type FlowNode, type IntroFrame } from "../intro";
+import { FLOW_EDGES, introFrame, STILL_TICK, type FlowNode, type IntroFrame } from "../intro";
 import type { Theme } from "../theme";
 import { ChipIcon, LogoMark, ReplyIcon, RouteIcon, SendIcon, ShieldIcon } from "./Icons";
 import ThemeToggle from "./ThemeToggle";
@@ -111,9 +111,9 @@ export default function Intro({ theme, onToggleTheme, onEnter }: Props) {
 
   useEffect(() => {
     if (still) return;
-    const timer = setInterval(() => setTick((value) => value + 1), TICK_MS);
-    return () => clearInterval(timer);
-  }, [still]);
+    const timer = setTimeout(() => setTick(tick + 1), frame.ms);
+    return () => clearTimeout(timer);
+  }, [still, tick, frame.ms]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
