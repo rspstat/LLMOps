@@ -57,7 +57,7 @@ export const INTRO_SCENES: readonly IntroScene[] = [
 
 export const TICK_MS = 440;
 /** How long a request stays on its last stage before the next one starts. */
-export const ANSWERED_HOLD_MS = 1200;
+export const ANSWERED_HOLD_MS = 1700;
 export const BLOCKED_HOLD_MS = 2200; // the only time the blocked sentence and its verdict show
 
 export interface IntroFrame {
