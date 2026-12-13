@@ -1859,13 +1859,6 @@ table.plain tbody tr.detail .trace {
   right: calc(100% - var(--at) + 16px);
 }
 
-.caveats ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding-left: 18px;
-}
-
 /* ───────────── intro ───────────── */
 button.brand {
   padding: 0;

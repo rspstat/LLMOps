@@ -81,8 +81,7 @@ describe("the evaluation page", () => {
     expect(html).toContain("0 / 320");
   });
 
-  it("says when a target was missed, and how to read the numbers", () => {
+  it("says when a target was missed", () => {
     expect(html).toContain("95% 불합격");
-    expect(html).toContain("사람이 검토하지 않았습니다");
   });
 });

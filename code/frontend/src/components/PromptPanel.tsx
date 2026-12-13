@@ -63,7 +63,10 @@ export default function PromptPanel({ pending, canSend, onSend, onScenario }: Pr
             className="chip"
             data-kind={scenario.kind}
             disabled={pending || (!canSend && scenario.apiKey === undefined)}
-            onClick={() => onScenario(scenario)}
+            onClick={() => {
+              setPrompt(scenario.prompt); // show in the box what is being sent
+              onScenario(scenario);
+            }}
           >
             <span className="chip-dot" aria-hidden="true" />
             {scenario.label}

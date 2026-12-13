@@ -289,27 +289,6 @@ function Guard({ guard }: { guard: Figures["guard"] }) {
   );
 }
 
-function Caveats() {
-  return (
-    <section className="panel caveats" aria-labelledby="caveats-title">
-      <h2 id="caveats-title">읽을 때 주의할 점</h2>
-      <ul>
-        <li>문항, 정답, 난이도 라벨, 공격 문장은 모두 AI가 썼고 사람이 검토하지 않았습니다. 실제 사용자의 요청이 아닙니다.</li>
-        <li>
-          보류 데이터는 설정을 확정한 뒤 재는 데 이미 썼습니다. 이 숫자를 보고 설정을 바꾸면 새 보류 데이터로 다시 확인해야
-          합니다.
-        </li>
-        <li>TF-IDF와 DistilBERT는 같은 종류의 문항으로 학습해서 Jev와의 비교가 분류기에 유리합니다.</li>
-        <li>비용은 저장된 토큰 수에 수집 당시의 단가를 곱한 추정치이고, 지연은 판정과 모델 호출 시간의 합입니다.</li>
-        <li>방어를 알고 우회하는 공격은 시험하지 않았습니다.</li>
-      </ul>
-      <p className="hint">
-        자세한 기록: 저장소의 <code>docs/evals/</code> (라우팅 데이터 v2, 판정기 비교, LLM judge, 입력 가드).
-      </p>
-    </section>
-  );
-}
-
 /** The recorded measurements. Static: no key, no request to the gateway, no model call. */
 export default function Evaluations() {
   const { routing, guard } = evaluations;
@@ -326,7 +305,6 @@ export default function Evaluations() {
       <TradeoffChart routing={routing} />
       <Judges routing={routing} />
       <Guard guard={guard} />
-      <Caveats />
     </div>
   );
 }
